@@ -74,8 +74,8 @@ export async function main() {
   writeCache(entries);
 
   // ── Auto-update enabled projects (safe = minor only) ──
-  const config = loadConfig() as any;
-  const autoList: string[] = config.autoUpdate || [];
+  const config = loadConfig();
+  const autoList = config.autoUpdate;
   if (autoList.length > 0) {
     const toUpdate = entries.filter(
       (e) => autoList.includes(e.project) && e.outdatedCount > 0

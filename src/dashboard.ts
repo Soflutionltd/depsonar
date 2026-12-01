@@ -283,8 +283,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, token: s
 
   // API: Get auto-update config
   if (url === "/api/autoupdate" && req.method === "GET") {
-    const config = loadConfig() as any;
-    return jsonRes(res, { autoUpdate: config.autoUpdate || [] });
+    const config = loadConfig();
+    return jsonRes(res, { autoUpdate: config.autoUpdate });
   }
 
   // API: Toggle auto-update
@@ -292,8 +292,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, token: s
     const { project, enabled } = await readJsonBody(req);
     if (typeof project !== "string") throw new HttpError(400, "`project` must be a string.");
     if (typeof enabled !== "boolean") throw new HttpError(400, "`enabled` must be true or false.");
-    const config = loadConfig() as any;
-    const list: string[] = config.autoUpdate || [];
+    const config = loadConfig();
+    const list = config.autoUpdate;
     if (enabled && !list.includes(project)) list.push(project);
     else if (!enabled) { const idx = list.indexOf(project); if (idx >= 0) list.splice(idx, 1); }
     saveConfig({ autoUpdate: list });
@@ -357,8 +357,8 @@ export function startDashboard(port = PORT, schedule = true): { server: Server; 
   }
 
   async function backgroundAutoUpdate() {
-    const config = loadConfig() as any;
-    const autoList: string[] = config.autoUpdate || [];
+    const config = loadConfig();
+    const autoList = config.autoUpdate;
     if (!autoList.length) return;
     console.error(`[depsonar] Auto-updating ${autoList.length} projects (minor+patch only)...`);
     const projects = discoverProjects();

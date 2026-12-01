@@ -35,8 +35,8 @@ if (args.includes("--check") || args.includes("-c")) {
   }
 
   async function daemonUpdate() {
-    const config = loadConfig() as any;
-    const autoList: string[] = config.autoUpdate || [];
+    const config = loadConfig();
+    const autoList = config.autoUpdate;
     if (!autoList.length) return;
     console.error(`[depsonar] Auto-updating ${autoList.length} projects...`);
     const projects = discoverProjects();

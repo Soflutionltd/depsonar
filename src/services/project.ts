@@ -901,7 +901,7 @@ export function getCacheStatus(): { exists: boolean; age: string; projectCount: 
 
 // ─── Config ────────────────────────────────────────────────────────────
 
-export function loadConfig(): { projectsDir: string; ignoredPackages: string[] } {
+export function loadConfig(): { projectsDir: string; ignoredPackages: string[]; autoUpdate: string[] } {
   const configPaths = [
     join(homedir(), ".depsonarrc.json"),
     join(homedir(), ".config", "depsonar", "config.json"),
@@ -914,11 +914,13 @@ export function loadConfig(): { projectsDir: string; ignoredPackages: string[] }
         return {
           projectsDir: raw.projectsDir ? resolve(raw.projectsDir) : getProjectsDir(),
           ignoredPackages: raw.ignoredPackages || [],
+          // Names of the projects the dashboard, --daemon and the background checker update on their own.
+          autoUpdate: Array.isArray(raw.autoUpdate) ? raw.autoUpdate.filter((name: unknown) => typeof name === "string") : [],
         };
       } catch { /* ignore */ }
     }
   }
-  return { projectsDir: getProjectsDir(), ignoredPackages: [] };
+  return { projectsDir: getProjectsDir(), ignoredPackages: [], autoUpdate: [] };
 }
 
 export function saveConfig(config: Record<string, unknown>): string {
