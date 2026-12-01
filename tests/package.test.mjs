@@ -22,3 +22,9 @@ test("the background checker is scheduled with the script that exists in the pac
   assert.equal(checker, fileURLToPath(new URL("../dist/checker.js", import.meta.url)));
   assert.ok(existsSync(checker));
 });
+
+test("the extension manifest only declares the systems the code runs on", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../.mcp/manifest.json", import.meta.url), "utf-8"));
+  // Commands go through /bin/sh and `which`: no Windows.
+  assert.deepEqual(manifest.compatibility.platforms, ["darwin", "linux"]);
+});

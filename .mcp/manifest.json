@@ -41,7 +41,6 @@
   "compatibility": {
     "platforms": [
       "darwin",
-      "win32",
       "linux"
     ],
     "runtimes": {
