@@ -129,3 +129,47 @@ test("depsonar_install with clean on a Go project never empties the shared modul
   assert.equal(readFileSync(log, "utf-8"), "go mod download\n");
   assert.match(result.content[0].text, /Nothing was cleaned: Go keeps modules in a cache shared by every project/);
 });
+
+test("the text sent to agents is generic: no private product name, the right server name", async (t) => {
+  const { home, projects } = sandbox();
+  const client = await connect(home);
+  t.after(async () => {
+    await client.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const { tools } = await client.listTools();
+  const texts = tools.map((tool) => `${tool.title} ${tool.description} ${JSON.stringify(tool.inputSchema)}`).join("\n");
+  assert.doesNotMatch(texts, /JobPin|Showly|RoomPilot|DepUp|McpHub/i);
+  assert.match(texts, /Check my-app for outdated deps/);
+
+  const config = await client.callTool({ name: "depsonar_config", arguments: { show: true } });
+  assert.match(config.content[0].text, /^# Depsonar Configuration/);
+  assert.match(config.content[0].text, new RegExp(projects.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("the projects directory comes from DEPSONAR_PROJECTS_DIR, the old DEPUP_PROJECTS_DIR still works", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "depsonar-env-"));
+  const current = join(home, "current");
+  const legacy = join(home, "legacy");
+  mkdirSync(current);
+  mkdirSync(legacy);
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+
+  const shown = async (env) => {
+    const client = new Client({ name: "depsonar-tools-test", version: "1.0.0" });
+    await client.connect(new StdioClientTransport({
+      command: process.execPath, args: [serverEntry], stderr: "pipe",
+      env: { HOME: home, USERPROFILE: home, PATH: "/usr/bin:/bin", ...env },
+    }));
+    const result = await client.callTool({ name: "depsonar_config", arguments: { show: true } });
+    await client.close();
+    return result.content[0].text;
+  };
+
+  assert.ok((await shown({ DEPSONAR_PROJECTS_DIR: current })).includes(`\`${current}\``));
+  assert.ok((await shown({ DEPUP_PROJECTS_DIR: legacy })).includes(`\`${legacy}\``));
+  assert.ok((await shown({ DEPSONAR_PROJECTS_DIR: current, DEPUP_PROJECTS_DIR: legacy })).includes(`\`${current}\``));
+  // Nothing set, no usual folder in this home: the documented last resort, never a personal path.
+  assert.ok((await shown({})).includes(`\`${join(home, "Projects")}\``));
+});

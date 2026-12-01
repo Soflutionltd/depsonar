@@ -24,7 +24,6 @@ import type {
 // ─── Config ────────────────────────────────────────────────────────────
 
 const DEFAULT_PROJECTS_DIRS = [
-  join(homedir(), "Cursor", "App"),
   join(homedir(), "Projects"),
   join(homedir(), "Developer"),
   join(homedir(), "Code"),
@@ -48,7 +47,8 @@ export function getProjectsDir(): string {
     }
   }
 
-  const envDir = process.env.DEPUP_PROJECTS_DIR;
+  // DEPUP_PROJECTS_DIR is the name the variable had before the project was renamed: still read.
+  const envDir = process.env.DEPSONAR_PROJECTS_DIR || process.env.DEPUP_PROJECTS_DIR;
   if (envDir && existsSync(envDir)) return resolve(envDir);
 
   for (const dir of DEFAULT_PROJECTS_DIRS) {

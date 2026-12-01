@@ -186,7 +186,7 @@ Examples:
 Groups results by ecosystem for Node projects. Flags major version updates.
 
 Examples:
-  - "Check JobPin for outdated deps"
+  - "Check my-app for outdated deps"
   - "What needs updating in my Django project?"`,
       inputSchema: CheckSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -239,8 +239,8 @@ Three safety levels:
 - latest: Includes major breaking changes
 
 Examples:
-  - "Update all deps in JobPin"
-  - "Update svelte in Showly to latest"
+  - "Update all deps in my-app"
+  - "Update svelte in my-app to latest"
   - "Update my Python project dependencies"`,
       inputSchema: UpdateSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -423,7 +423,7 @@ Examples:
       description: `Score a project from 0-100. Checks outdated deps, security issues, lockfile.
 
 Examples:
-  - "How healthy is JobPin?"
+  - "How healthy is my-app?"
   - "Health report for my Rust project"`,
       inputSchema: HealthSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -449,7 +449,7 @@ Examples:
       description: `Fresh install. Use clean=true to delete the project's own install folder first (node_modules, vendor, .dart_tool, build output). Go and Python have none: nothing is cleaned and the answer says so.
 
 Examples:
-  - "Install deps for JobPin"
+  - "Install deps for my-app"
   - "Clean install my project"`,
       inputSchema: InstallSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -540,7 +540,7 @@ Examples:
           const cacheStatus = getCacheStatus();
 
           return text([
-            "# DepUp Configuration",
+            "# Depsonar Configuration",
             "",
             `**Projects directory**: \`${config.projectsDir}\``,
             `**Config file**: \`~/.depsonarrc.json\``,
@@ -577,7 +577,7 @@ CRITICAL: Run this after any CVE announcement (e.g. Svelte CVE-2026-22775, deval
 
 Examples:
   - "Audit all my projects for vulnerabilities"
-  - "Security scan JobPin"
+  - "Security scan my-app"
   - "Any CVEs in my SvelteKit projects?"
 
 Scope (one is required): "project" for one project, "directory" for a folder, "all": true for every project.`,
@@ -748,7 +748,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
 
 Examples:
   - "Check my project environments"
-  - "Any env issues in JobPin?"
+  - "Any env issues in my-app?"
   - "Validate all project configs"
 
 Scope (one is required): "project" for one project, "directory" for a folder, "all": true for every project.`,
@@ -930,7 +930,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
 
 Examples:
   - "Any deprecated packages in my projects?"
-  - "Check JobPin for deprecated deps"
+  - "Check my-app for deprecated deps"
   - "Find packages that should be replaced"
 
 Scope (one is required): "project" for one project, "directory" for a folder, "all": true for every project.`,
@@ -970,7 +970,7 @@ Also checks that .env files are properly gitignored.
 
 Examples:
   - "Scan my projects for exposed secrets"
-  - "Any leaked API keys in JobPin?"
+  - "Any leaked API keys in my-app?"
   - "Secret scan all projects"
 
 Scope (one is required): "project" for one project, "directory" for a folder, "all": true for every project.`,
@@ -1009,7 +1009,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
 Important for SaaS products to avoid legal issues.
 
 Examples:
-  - "Check license compliance for RoomPilot"
+  - "Check license compliance for my-app"
   - "Any GPL dependencies in my projects?"
   - "License audit all projects"
 
@@ -1050,7 +1050,7 @@ Unlike depsonar_audit (which uses local tools like npm audit), this queries the 
 
 Examples:
   - "Live CVE scan all my projects"
-  - "Check RoomPilot for vulnerabilities with osv.dev"
+  - "Check my-app for vulnerabilities with osv.dev"
   - "Real-time security scan"
 
 Scope (one is required): "project" for one project, "directory" for a folder, "all": true for every project.`,
@@ -1096,7 +1096,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
 Run this BEFORE depsonar_update to understand what will change.
 
 Examples:
-  - "Show changelog for RoomPilot before updating"
+  - "Show changelog for my-app before updating"
   - "What breaking changes are pending in my project?"
   - "Check what changed in latest versions"`,
       inputSchema: ChangelogSchema,
