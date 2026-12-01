@@ -1012,7 +1012,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
           const info = getProjectInfo(projectPath);
           if (!info) return error(`Cannot read project at ${projectPath}`);
           const result = checkProjectLicenses(projectPath, info.name);
-          return text(formatLicenses(result.issues > 0 ? [result] : []));
+          return text(formatLicenses([result]));
         }
 
         const projects = discoverProjects(directory);

@@ -510,23 +510,38 @@ export function formatSecrets(results: SecretsResult[]): string {
 // ─── License Formatter ─────────────────────────────────────────────────
 
 export function formatLicenses(results: LicenseResult[]): string {
-  if (results.length === 0) return "# License Check ✅\n\nAll dependencies use permissive licenses (MIT, ISC, BSD, Apache-2.0).";
+  if (results.length === 0) return "# License Check\n\nNo project was checked.";
 
-  const allIssues = results.flatMap(r => r.packages.filter(p => p.status !== "ok"));
+  // A project whose dependencies could not be read says nothing about licenses: it is never counted as clean.
+  const unread = results.filter(r => r.unreadReason);
+  const read = results.filter(r => !r.unreadReason);
+  const totalScanned = read.reduce((sum, r) => sum + r.totalScanned, 0);
+
+  const allIssues = read.flatMap(r => r.packages.filter(p => p.status !== "ok"));
   const incompatible = allIssues.filter(p => p.status === "incompatible");
   const warnings = allIssues.filter(p => p.status === "warning");
   const unknown = allIssues.filter(p => p.status === "unknown");
 
-  const lines = [
-    `# 📜 License Compliance\n`,
-    `**${allIssues.length}** package(s) need review`,
-    incompatible.length > 0 ? ` | **${incompatible.length} incompatible**` : "",
-    warnings.length > 0 ? ` | **${warnings.length} copyleft**` : "",
-    unknown.length > 0 ? ` | **${unknown.length} unknown**` : "",
-    "\n",
-  ];
+  const lines: string[] = [];
+  if (read.length === 0) {
+    lines.push("# License Check ⚠️\n", "No dependency was read: nothing can be said about the licenses.\n");
+  } else if (allIssues.length === 0) {
+    lines.push(
+      `# License Check ${unread.length === 0 ? "✅" : "⚠️"}\n`,
+      `**${totalScanned}** installed package(s) read in **${read.length}** project(s): all declare a permissive license (MIT, ISC, BSD, Apache-2.0).\n`
+    );
+  } else {
+    lines.push(
+      `# 📜 License Compliance\n`,
+      `**${totalScanned}** installed package(s) read in **${read.length}** project(s) | **${allIssues.length}** package(s) need review` +
+        (incompatible.length > 0 ? ` | **${incompatible.length} incompatible**` : "") +
+        (warnings.length > 0 ? ` | **${warnings.length} copyleft**` : "") +
+        (unknown.length > 0 ? ` | **${unknown.length} unknown**` : "") +
+        "\n",
+    );
+  }
 
-  for (const result of results) {
+  for (const result of read) {
     const issues = result.packages.filter(p => p.status !== "ok");
     if (issues.length === 0) continue;
 
@@ -543,10 +558,13 @@ export function formatLicenses(results: LicenseResult[]): string {
     lines.push("");
   }
 
+  if (unread.length > 0) {
+    lines.push(`### Not checked: no dependency read (${unread.length} project(s))`);
+    for (const result of unread) lines.push(`- **${result.project}**: ${result.unreadReason}`);
+  }
+
   return truncate(lines.join("\n"));
 }
-
-// ─── Security Audit ────────────────────────────────────────────────────
 
 export function formatAudit(results: AuditResult[]): string {
   const withVulns = results.filter(r => r.totalVulnerabilities > 0);

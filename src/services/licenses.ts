@@ -16,6 +16,8 @@ export interface LicenseResult {
   packages: LicenseInfo[];
   totalScanned: number;
   issues: number;
+  /** Why no dependency could be read. Null when at least one was: only then does "no issue" mean something. */
+  unreadReason: string | null;
 }
 
 // Licenses safe for commercial/SaaS use
@@ -78,51 +80,60 @@ function getLicenseNote(license: string, status: LicenseInfo["status"]): string 
 }
 
 export function checkProjectLicenses(projectPath: string, projectName: string): LicenseResult {
+  const unread = (unreadReason: string): LicenseResult =>
+    ({ project: projectName, packages: [], totalScanned: 0, issues: 0, unreadReason });
+
+  if (!existsSync(join(projectPath, "package.json"))) {
+    return unread("not an npm project (no package.json): the license check only reads installed npm packages.");
+  }
   const nmDir = join(projectPath, "node_modules");
   if (!existsSync(nmDir)) {
-    return { project: projectName, packages: [], totalScanned: 0, issues: 0 };
+    return unread("no node_modules folder: install the dependencies first, the check reads the installed packages.");
   }
 
   const packages: LicenseInfo[] = [];
   let totalScanned = 0;
+  const record = (pkgDir: string, name: string): void => {
+    const info = readPackageLicense(pkgDir, name);
+    if (!info) return;
+    totalScanned++;
+    if (info.status !== "ok") packages.push(info);
+  };
 
+  // No test on the entry type: pnpm and workspaces install packages as symbolic links, which
+  // are not "directories" for readdir. An entry is a package when it holds a package.json.
+  let entries: string[];
   try {
-    const entries = readdirSync(nmDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    entries = readdirSync(nmDir);
+  } catch (err) {
+    return unread(`node_modules could not be read: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  for (const entry of entries) {
+    if (entry.startsWith(".")) continue;
 
-      // Handle scoped packages (@scope/package)
-      if (entry.name.startsWith("@")) {
-        try {
-          const scopedEntries = readdirSync(join(nmDir, entry.name), { withFileTypes: true });
-          for (const scopedEntry of scopedEntries) {
-            if (!scopedEntry.isDirectory()) continue;
-            const fullName = `${entry.name}/${scopedEntry.name}`;
-            const pkgDir = join(nmDir, entry.name, scopedEntry.name);
-            const info = readPackageLicense(pkgDir, fullName);
-            if (info) {
-              totalScanned++;
-              if (info.status !== "ok") packages.push(info);
-            }
-          }
-        } catch { /* ignore */ }
-        continue;
+    // Handle scoped packages (@scope/package)
+    if (entry.startsWith("@")) {
+      let scopedEntries: string[];
+      try {
+        scopedEntries = readdirSync(join(nmDir, entry));
+      } catch {
+        continue; // a file named @something, not a scope folder
       }
-
-      const pkgDir = join(nmDir, entry.name);
-      const info = readPackageLicense(pkgDir, entry.name);
-      if (info) {
-        totalScanned++;
-        if (info.status !== "ok") packages.push(info);
+      for (const scopedEntry of scopedEntries) {
+        record(join(nmDir, entry, scopedEntry), `${entry}/${scopedEntry}`);
       }
+      continue;
     }
-  } catch { /* ignore */ }
+
+    record(join(nmDir, entry), entry);
+  }
 
   return {
     project: projectName,
     packages,
     totalScanned,
     issues: packages.filter(p => p.status === "incompatible" || p.status === "warning").length,
+    unreadReason: totalScanned === 0 ? "node_modules holds no package with a readable package.json." : null,
   };
 }
 
@@ -151,7 +162,6 @@ function readPackageLicense(pkgDir: string, name: string): LicenseInfo | null {
 export function checkAllProjectLicenses(
   projects: Array<{ name: string; path: string }>
 ): LicenseResult[] {
-  return projects
-    .map(p => checkProjectLicenses(p.path, p.name))
-    .filter(r => r.issues > 0 || r.packages.some(p => p.status === "unknown"));
+  // Every project comes back, clean and unread ones included: the report says how many were read.
+  return projects.map(p => checkProjectLicenses(p.path, p.name));
 }
