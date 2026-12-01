@@ -158,3 +158,22 @@ test("a hostile packages value sent by the page is refused and runs nothing", as
   const badLevel = await dryRunUpdate(page(), { project: "app", level: "everything", dryRun: true });
   assert.equal(badLevel.status, 400);
 });
+
+test("a project or package name cannot break out of the page's inline handlers", async () => {
+  const vm = await import("node:vm");
+  const html = readFileSync(new URL("../dashboard.html", import.meta.url), "utf-8");
+  assert.doesNotMatch(html, /'\$\{esc\(/, "a name is still placed between quotes with esc() alone");
+
+  const context = vm.createContext({ seen: [], pwned: false });
+  vm.runInContext(`${html.match(/^function esc\(s\)\{.*\}$/m)[0]}\n${html.match(/^function jsArg\(s\)\{.*\}$/m)[0]}`, context);
+  const decodeAttribute = (text) => text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+  for (const name of ["app", "');pwned=true;('", '");pwned=true;("', "\\');pwned=true;//", "</script><img src=x onerror=pwned=true>", "a&quot;);pwned=true;//", "line\nbreak"]) {
+    context.name = name;
+    const attribute = vm.runInContext("`openDetail(${jsArg(name)})`", context);
+    assert.doesNotMatch(attribute, /["<>]/, "the attribute value would end early");
+    vm.runInContext(`function openDetail(value){ seen.push(value) }\n${decodeAttribute(attribute)}`, context);
+    assert.equal(context.seen.at(-1), name);
+    assert.equal(context.pwned, false, `code ran for ${JSON.stringify(name)}`);
+  }
+});
