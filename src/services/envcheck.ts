@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 
 // ─── Environment & Config File Checker ─────────────────────────────────
@@ -100,7 +100,6 @@ function checkLockfileSync(projectPath: string, projectName: string, issues: Env
 
   // Check if lockfile is older than package.json
   try {
-    const { statSync } = require("fs");
     const pkgStat = statSync(pkgPath);
     const lockStat = statSync(join(projectPath, found.name));
 
@@ -112,7 +111,14 @@ function checkLockfileSync(projectPath: string, projectName: string, issues: Env
         message: `${found.name} is older than package.json. Run \`${found.pm} install\` to sync.`,
       });
     }
-  } catch { /* ignore */ }
+  } catch (err) {
+    issues.push({
+      project: projectName,
+      type: "config_issue",
+      severity: "error",
+      message: `Could not compare the dates of ${found.name} and package.json: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
 
   // Check for multiple lockfiles (common mistake)
   const multipleLocks = lockfiles.filter((lf) => existsSync(join(projectPath, lf.name)));
