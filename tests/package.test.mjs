@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { getCheckerPath } from "../dist/tools/index.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -14,4 +15,10 @@ test("the npm package ships the dashboard page next to dist/, where dashboard.js
   assert.ok(files.includes("dashboard.html"), "dashboard.html is not in the package");
   assert.ok(files.includes("dist/dashboard.js"));
   assert.ok(files.includes("bin/supervise.cjs"));
+});
+
+test("the background checker is scheduled with the script that exists in the package", () => {
+  const checker = getCheckerPath();
+  assert.equal(checker, fileURLToPath(new URL("../dist/checker.js", import.meta.url)));
+  assert.ok(existsSync(checker));
 });

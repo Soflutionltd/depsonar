@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "fs";
 import { join, basename, resolve } from "path";
 import { homedir, platform } from "os";
+import { fileURLToPath } from "url";
 
 import {
   CheckSchema,
@@ -1266,10 +1267,9 @@ Examples:
 
 // ─── Scheduler Setup ───────────────────────────────────────────────────
 
-function getCheckerPath(): string {
-  // Find the checker script relative to this file
-  const thisDir = new URL(".", import.meta.url).pathname;
-  const checkerPath = join(thisDir, "checker.js");
+export function getCheckerPath(): string {
+  // This file is dist/tools/index.js, the checker is dist/checker.js
+  const checkerPath = fileURLToPath(new URL("../checker.js", import.meta.url));
   if (existsSync(checkerPath)) return checkerPath;
 
   // Fallback: try npx
