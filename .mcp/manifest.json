@@ -3,10 +3,10 @@
   "name": "depsonar",
   "display_name": "Depsonar",
   "version": "0.0.0",
-  "description": "Dependency audits, live CVE scans, migration detection and stack health across 9 languages.",
-  "long_description": "Depsonar audits the dependencies of a project: outdated packages, live CVE scanning, migration detection and full stack health, with 23 tools across 9 languages.",
+  "description": "Checks, audits and updates the dependencies of local projects: outdated packages, known vulnerabilities, licenses, secrets.",
+  "long_description": "Depsonar gives an AI assistant 25 tools to check, audit and update the dependencies of the code projects on your computer: outdated packages, known vulnerabilities (native audit tools and the osv.dev API), licenses, secrets, runtimes, Docker images and GitHub Actions. Node.js has the deepest support; Python, Rust, Go, PHP, Ruby, Dart, Swift and Kotlin/Java are covered in part. The update and install tools change files in your projects.",
   "author": {
-    "name": "Soflution Ltd",
+    "name": "Soflution",
     "email": "contact@soflution.com",
     "url": "https://github.com/Soflutionltd"
   },

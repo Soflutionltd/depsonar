@@ -1,7 +1,7 @@
 {
   "name": "depsonar",
   "version": "4.1.0",
-  "description": "MCP server for dependency auditing, live CVE scanning, migration detection & full stack health. 23 tools, 9 languages.",
+  "description": "MCP server that checks, audits and updates the dependencies of local projects: outdated packages, known vulnerabilities, licenses, secrets. Node.js first, eight other ecosystems in part.",
   "keywords": [
     "mcp",
     "dependencies",
@@ -28,7 +28,7 @@
     "pnpm",
     "yarn"
   ],
-  "author": "Soflution Ltd",
+  "author": "Soflution",
   "license": "MIT",
   "homepage": "https://github.com/Soflutionltd/depsonar#readme",
   "repository": {
