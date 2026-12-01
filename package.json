@@ -46,6 +46,7 @@
   },
   "files": [
     "dist",
+    "dashboard.html",
     "README.md",
     "LICENSE",
     "bin"
