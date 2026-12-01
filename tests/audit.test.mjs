@@ -1,7 +1,7 @@
 // Run with: npm test (builds first, then tests dist/)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync } from "node:child_process";
@@ -130,7 +130,13 @@ function withFakeTools(t, tools) {
     writeFileSync(join(bin, name), `#!/bin/sh\ncat "${join(bin, `${name}.out`)}"\nprintf '%s' '${stderr}' >&2\nexit ${code}\n`);
     chmodSync(join(bin, name), 0o755);
   }
-  process.env.PATH = `${bin}:/usr/bin:/bin`;
+  // Only the fake tools and the two system commands the code and the fakes need: a real composer, go or
+  // pip-audit installed in /usr/bin (as on CI runners) must not be found.
+  for (const name of ["which", "cat"]) {
+    const real = ["/usr/bin", "/bin"].map((dir) => join(dir, name)).find((path) => existsSync(path));
+    symlinkSync(real, join(bin, name));
+  }
+  process.env.PATH = bin;
   t.after(() => {
     process.env.PATH = realPath;
     rmSync(bin, { recursive: true, force: true });
