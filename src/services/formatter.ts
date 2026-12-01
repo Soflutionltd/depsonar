@@ -568,7 +568,7 @@ export function formatLicenses(results: LicenseResult[]): string {
 
 export function formatAudit(results: AuditResult[]): string {
   const withVulns = results.filter(r => r.totalVulnerabilities > 0);
-  const withErrors = results.filter(r => r.error && r.totalVulnerabilities === 0);
+  const withErrors = results.filter(r => r.error);
   const totalVulns = results.reduce((sum, r) => sum + r.totalVulnerabilities, 0);
   const totalCritical = results.reduce((sum, r) => sum + r.critical, 0);
   const totalHigh = results.reduce((sum, r) => sum + r.high, 0);
@@ -586,21 +586,23 @@ export function formatAudit(results: AuditResult[]): string {
   ];
 
   for (const r of withVulns) {
-    const emoji = r.critical > 0 ? "🔴" : r.high > 0 ? "🟠" : "🟡";
+    // "unknown": the audit tool gave no severity for these (pip-audit, govulncheck, cargo audit).
+    const unknownCount = r.vulnerabilities.filter(v => v.severity === "unknown").length;
+    const emoji = r.critical > 0 ? "🔴" : r.high > 0 ? "🟠" : unknownCount > 0 ? "⚪" : "🟡";
     lines.push(`### ${emoji} ${r.project} (${r.language})`);
-    lines.push(`${r.totalVulnerabilities} vulnerabilities: ${r.critical} critical, ${r.high} high, ${r.moderate} moderate, ${r.low} low\n`);
+    lines.push(`${r.totalVulnerabilities} vulnerabilities: ${r.critical} critical, ${r.high} high, ${r.moderate} moderate, ${r.low} low${unknownCount > 0 ? `, ${unknownCount} of unknown severity (the audit tool gives none)` : ""}\n`);
 
-    // Sort: critical first
+    // Sort: critical first, unknown right after high (it may be anything)
     const sorted = [...r.vulnerabilities].sort((a, b) => {
-      const order = { critical: 0, high: 1, moderate: 2, low: 3, info: 4 };
-      return (order[a.severity] || 4) - (order[b.severity] || 4);
+      const order = { critical: 0, high: 1, unknown: 2, moderate: 3, low: 4, info: 5 };
+      return order[a.severity] - order[b.severity];
     });
 
     lines.push(`| Package | Severity | Issue | Fix |`);
     lines.push(`|---------|----------|-------|-----|`);
 
     for (const v of sorted.slice(0, 20)) {
-      const sevEmoji = v.severity === "critical" ? "🔴" : v.severity === "high" ? "🟠" : v.severity === "moderate" ? "🟡" : "⚪";
+      const sevEmoji = v.severity === "critical" ? "🔴" : v.severity === "high" ? "🟠" : v.severity === "moderate" ? "🟡" : v.severity === "unknown" ? "❓" : "⚪";
       const fix = v.fixVersion ? `→ ${v.fixVersion}` : "no fix yet";
       lines.push(`| ${v.package} | ${sevEmoji} ${v.severity} | ${v.title} | ${fix} |`);
     }
