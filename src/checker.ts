@@ -59,7 +59,7 @@ export async function main() {
         framework: info.framework,
         outdatedCount,
         majorCount,
-        securityIssues: 0, // skip audit in background (slow)
+        securityIssues: null, // no audit in the background scan (slow)
         score,
         checkedAt: new Date().toISOString(),
       });

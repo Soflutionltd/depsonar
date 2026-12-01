@@ -219,7 +219,7 @@ A project is recognised by the first manifest found, in the order of this table.
 
 The built-in advisory list, the license check, the deprecated-package check, the changelog preview, the migration detector and the documentation tools are for npm projects only.
 
-With the `packages` argument, `depsonar_update` updates the named packages only: `pnpm update a b`, `yarn upgrade a b`, `bun update a b`, `npx -y npm-check-updates -u a b`, `pip install --upgrade a b`, `cargo update -p a -p b`, `go get -u a b`, `composer update a b`, `bundle update a b`, `dart pub upgrade a b`, `swift package update a b`. A version can follow the name where the command takes one (`name@version` for pnpm, yarn, cargo and go, `name==version` for pip). Kotlin/Java has no per-package update: the argument is refused there.
+With the `packages` argument, `depsonar_update` updates the named packages only: `pnpm update a b`, `yarn upgrade a b`, `bun update a b`, `npx -y npm-check-updates -u a b`, `pip install --upgrade a b`, `cargo update -p a -p b`, `go get -u a b`, `composer update a b`, `bundle update a b`, `dart pub upgrade a b`, `swift package update a b`. A version can follow the name where the command takes one (`name@version` for pnpm, yarn and go, `name==version` for pip). With cargo, `name@version` names the locked copy to update (useful when two versions of a crate are locked), not the version to reach. Kotlin/Java has no per-package update: the argument is refused there.
 
 ## Where the data comes from
 

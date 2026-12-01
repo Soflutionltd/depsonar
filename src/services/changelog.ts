@@ -110,7 +110,9 @@ export function getProjectChangelog(projectPath: string, projectName: string): C
         latestVersion: info.latest,
         hasBreakingChanges: hasBreaking,
         changelogUrl: null,
-        releaseNotes: "Not looked up on the registry: this is not a valid npm package name or version.",
+        releaseNotes: info.latest === "?"
+          ? "Not looked up on the registry: the latest version is unknown."
+          : "Not looked up on the registry: this is not a valid npm package name or version.",
         updateType,
       });
       continue;

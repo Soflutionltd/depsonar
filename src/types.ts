@@ -53,7 +53,10 @@ export interface HealthReport {
   lockfileExists: boolean;
   outdatedCount: number;
   majorUpdates: number;
-  securityIssues: number;
+  /** `null` when the project could not be audited. */
+  securityIssues: number | null;
+  /** Why no audit ran, when `securityIssues` is null. */
+  securityNotAudited: string | null;
   score: number;
   recommendations: string[];
 }
@@ -65,7 +68,8 @@ export interface CacheEntry {
   framework: string;
   outdatedCount: number;
   majorCount: number;
-  securityIssues: number;
+  /** `null`: the background scan does not audit. */
+  securityIssues: number | null;
   score: number;
   checkedAt: string; // ISO timestamp
 }

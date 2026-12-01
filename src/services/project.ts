@@ -2,6 +2,7 @@ import { execFileSync, execSync } from "child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync, statSync } from "fs";
 import { join, basename, resolve, relative } from "path";
 import { homedir } from "os";
+import { auditProject } from "./audit.js";
 import {
   COMMAND_TIMEOUT,
   ECOSYSTEM_GROUPS,
@@ -661,24 +662,18 @@ export function getFrameworkVersion(info: ProjectInfo): string | null {
 
 // ─── Security Audit ────────────────────────────────────────────────────
 
-export function getSecurityIssues(projectPath: string, info: ProjectInfo): number {
-  const marker = LANGUAGE_MARKERS[info.language];
-  if (!marker?.auditCmd) return 0;
+export interface SecurityCount {
+  /** Critical, high and moderate advisories. `null` when the project could not be audited. */
+  issues: number | null;
+  /** Why no audit ran, when `issues` is null. */
+  notAudited: string | null;
+}
 
-  try {
-    const cmd = marker.auditCmd.replace(/\{pm\}/g, info.packageManager);
-    if (!cmdExists(cmd.split(" ")[0])) return 0;
-
-    const raw = run(cmd, projectPath);
-    const parsed = JSON.parse(raw);
-
-    // npm format
-    if (parsed.metadata?.vulnerabilities) {
-      const v = parsed.metadata.vulnerabilities;
-      return (v.high || 0) + (v.critical || 0) + (v.moderate || 0);
-    }
-    return 0;
-  } catch { return 0; }
+/** Counts through the same audit as `depsonar_audit`: a missing tool or a failed command is "not audited", never 0. */
+export function getSecurityIssues(projectPath: string, info: ProjectInfo): SecurityCount {
+  const audit = auditProject(projectPath, info.name, info.language);
+  if (audit.error) return { issues: null, notAudited: audit.error };
+  return { issues: audit.critical + audit.high + audit.moderate, notAudited: null };
 }
 
 // ─── Health Score ──────────────────────────────────────────────────────
@@ -700,16 +695,20 @@ export function computeHealthReport(info: ProjectInfo): HealthReport {
   score -= majorUpdates * 10;
   if (!lockfileExists) score -= 15;
 
-  const securityIssues = getSecurityIssues(info.path, info);
-  score -= Math.min(securityIssues * 5, 30);
+  const security = getSecurityIssues(info.path, info);
+  const securityIssues = security.issues;
+  score -= Math.min((securityIssues ?? 0) * 5, 30);
   score = Math.max(0, Math.min(100, score));
 
   const recommendations: string[] = [];
   if (!lockfileExists) recommendations.push(`Missing lockfile. Run install to generate one.`);
   if (majorUpdates > 0) recommendations.push(`${majorUpdates} major update(s). Review changelogs before updating.`);
-  if (securityIssues > 0) recommendations.push(`${securityIssues} security issue(s). Run audit fix.`);
+  if (securityIssues === null) recommendations.push(`Security not audited: ${security.notAudited} The score does not count vulnerabilities.`);
+  else if (securityIssues > 0) recommendations.push(`${securityIssues} security issue(s). Run audit fix.`);
   if (outdatedCount > 10) recommendations.push("Many outdated packages. Start with minor/patch updates.");
-  if (score === 100) recommendations.push("All good! Dependencies are up to date.");
+  if (score === 100) {
+    recommendations.push(securityIssues === null ? "Dependencies are up to date." : "All good! Dependencies are up to date.");
+  }
 
   return {
     project: info.name,
@@ -722,6 +721,7 @@ export function computeHealthReport(info: ProjectInfo): HealthReport {
     outdatedCount,
     majorUpdates,
     securityIssues,
+    securityNotAudited: security.notAudited,
     score,
     recommendations,
   };

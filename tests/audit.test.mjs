@@ -5,8 +5,8 @@ import { chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:f
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync } from "node:child_process";
-import { findProjectRoots, projectRootLabel } from "../dist/services/project.js";
-import { formatAudit } from "../dist/services/formatter.js";
+import { findProjectRoots, projectRootLabel, getProjectInfo, getSecurityIssues } from "../dist/services/project.js";
+import { formatAudit, formatHealthReport } from "../dist/services/formatter.js";
 import { auditProject, parseNodeAudit, parsePipAudit, parseComposerAudit, parseGovulncheck } from "../dist/services/audit.js";
 
 function tree(files) {
@@ -341,4 +341,27 @@ test("node: a finding without a severity is unknown, not moderate", () => {
     metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 1 } },
   });
   assert.equal(parseNodeAudit(raw, "app", "npm audit --json").vulnerabilities[0].severity, "unknown");
+});
+
+test("health: a project that could not be audited shows 'not audited', never 0 security issues", (t) => {
+  const root = fixture(t, { "requirements.txt": "requests==2.0.0\n" });
+  const info = getProjectInfo(root);
+
+  withFakeTools(t, {});
+  const missing = getSecurityIssues(root, info);
+  assert.equal(missing.issues, null);
+  assert.match(missing.notAudited, /pip-audit is not installed/);
+
+  const report = {
+    project: "py", language: "python", framework: "", frameworkVersion: null, nodeVersion: null,
+    packageManager: info.packageManager, lockfileExists: true, outdatedCount: 0, majorUpdates: 0,
+    securityIssues: missing.issues, securityNotAudited: missing.notAudited, score: 100, recommendations: [],
+  };
+  assert.match(formatHealthReport(report), /\| Security issues \| not audited \|/);
+
+  const found = { dependencies: [{ name: "requests", version: "2.0.0", vulns: [{ id: "PYSEC-1", fix_versions: ["2.1.0"], description: "x" }] }], fixes: [] };
+  withFakeTools(t, { "pip-audit": { stdout: JSON.stringify(found), code: 1 } });
+  const audited = getSecurityIssues(root, info);
+  assert.equal(audited.notAudited, null);
+  assert.equal(typeof audited.issues, "number");
 });

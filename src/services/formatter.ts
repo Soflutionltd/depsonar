@@ -113,7 +113,7 @@ export function formatHealthReport(report: HealthReport): string {
     `| Lockfile | ${report.lockfileExists ? "✅" : "❌ missing"} |`,
     `| Outdated | ${report.outdatedCount} |`,
     `| Major pending | ${report.majorUpdates} |`,
-    `| Security issues | ${report.securityIssues} |`,
+    `| Security issues | ${report.securityIssues ?? "not audited"} |`,
   ];
 
   if (report.recommendations.length > 0) {

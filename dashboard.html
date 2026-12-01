@@ -244,11 +244,11 @@ function renderOverview(data){
     const lang=LANG[proj.language]||proj.language;
     const name=proj.project;
     return `<div class="project-row" onclick="openDetail(${jsArg(name)})">
-      <div><div class="proj-name"><span class="lang lang-${proj.language}">${lang}</span>${esc(name)}</div>
+      <div><div class="proj-name"><span class="lang lang-${esc(proj.language)}">${esc(lang)}</span>${esc(name)}</div>
       <div class="proj-meta">${esc(proj.framework)} · ${esc(shortPath(proj.path))}</div></div>
-      <div class="outdated-info"><strong>${proj.outdatedCount}</strong> outdated${proj.majorCount?' · <span style="color:var(--danger)">'+proj.majorCount+' major</span>':''}</div>
+      <div class="outdated-info"><strong>${esc(proj.outdatedCount)}</strong> outdated${proj.majorCount?' · <span style="color:var(--danger)">'+proj.majorCount+' major</span>':''}</div>
       <span class="badge ${bc}">${bt}</span>
-      <div class="score ${sc}">${proj.score}</div>
+      <div class="score ${sc}">${esc(proj.score)}</div>
       <div class="auto-col" onclick="event.stopPropagation()">
         <label class="toggle"><input type="checkbox" ${autoUpdateList.includes(name)?'checked':''} onchange="toggleAutoUpdate(${jsArg(name)},this.checked)"><span class="slider"></span></label>
         <span class="auto-label">Auto</span>
@@ -295,7 +295,7 @@ function renderDetail(d){
     `<div class="detail-stat"><strong>${h.score}</strong>Health</div>`+
     `<div class="detail-stat"><strong>${d.outdatedCount}</strong>Outdated</div>`+
     `<div class="detail-stat"><strong>${d.majorCount}</strong>Major</div>`+
-    `<div class="detail-stat"><strong>${d.securityIssues}</strong>Vulns</div>`;
+    `<div class="detail-stat"><strong>${d.securityIssues===null?'n/a':esc(d.securityIssues)}</strong>${d.securityIssues===null?'Not audited':'Vulns'}</div>`;
 
   let html='';
 

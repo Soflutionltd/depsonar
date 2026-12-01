@@ -16,7 +16,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   discoverProjects, getOutdated, isMajorUpdate,
-  groupByEcosystem, buildUpdatePlan, getSecurityIssues,
+  groupByEcosystem, buildUpdatePlan,
   computeHealthReport, runSteps, loadConfig, saveConfig,
   getFrameworkVersion, writeCache,
 } from "./services/project.js";
@@ -52,6 +52,8 @@ function jsonRes(res: ServerResponse, data: unknown, status = 200) {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
+    // An oversized body is left unread: the connection must not be reused.
+    ...(status === 413 ? { Connection: "close" } : {}),
   });
   res.end(JSON.stringify(data));
 }
@@ -63,8 +65,10 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on("data", (c: Buffer) => {
       size += c.length;
       if (size > MAX_BODY_BYTES) {
+        // Stop reading without cutting the socket, so the 413 answer reaches the client.
+        req.removeAllListeners("data");
+        req.pause();
         reject(new HttpError(413, `Request body larger than ${MAX_BODY_BYTES} bytes.`));
-        req.destroy();
         return;
       }
       chunks.push(c);
@@ -174,9 +178,11 @@ async function runScanWithProgress() {
       entries.push({
         project: info.name, path: info.path, language: info.language,
         framework: info.framework, outdatedCount, majorCount,
-        securityIssues: 0, score, checkedAt: new Date().toISOString(),
+        securityIssues: null, score, checkedAt: new Date().toISOString(),
       });
-    } catch {}
+    } catch (err) {
+      console.error(`[dashboard] ${info.name}: check failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+    }
 
     scanProgress.current = i + 1;
     scanProgress.percent = Math.round(((i + 1) / projects.length) * 100);
@@ -207,7 +213,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, token: s
 
   // API: Project detail (live scan)
   if (url.startsWith("/api/project/") && isGet) {
-    const projectName = decodeURIComponent(url.replace("/api/project/", "").split("?")[0]);
+    let projectName: string;
+    try {
+      projectName = decodeURIComponent(url.replace("/api/project/", "").split("?")[0]);
+    } catch {
+      throw new HttpError(400, "The project name in the address is not valid percent-encoding.");
+    }
     const projects = discoverProjects();
     const info = projects.find(p => p.name === projectName);
     if (!info) return jsonRes(res, { error: "Project not found" }, 404);
@@ -215,7 +226,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, token: s
     try {
       const outdated = getOutdated(info.path, info);
       const grouped = groupByEcosystem(outdated);
-      const security = getSecurityIssues(info.path, info);
       const health = computeHealthReport(info);
 
       const enrichedGroups: Record<string, any[]> = {};
@@ -233,7 +243,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, token: s
         packageManager: info.packageManager,
         outdatedCount: Object.keys(outdated).length,
         majorCount: Object.values(outdated).filter(p => isMajorUpdate(p.current, p.latest)).length,
-        securityIssues: security, health, groups: enrichedGroups,
+        securityIssues: health.securityIssues, health, groups: enrichedGroups,
         updateCommands: {
           safe: buildUpdatePlan(info, undefined, "minor").display,
           latest: buildUpdatePlan(info, undefined, "latest").display,

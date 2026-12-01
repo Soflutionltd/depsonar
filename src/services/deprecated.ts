@@ -1,4 +1,3 @@
-import { execSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 
@@ -40,18 +39,6 @@ const KNOWN_REPLACEMENTS: Record<string, { replacement: string; reason: string }
   "webpack": { replacement: "vite or rolldown", reason: "Vite/Rolldown preferred for new projects" },
   "create-react-app": { replacement: "vite or next.js", reason: "Deprecated by React team" },
 };
-
-function cmd(command: string, cwd: string): string | null {
-  try {
-    return execSync(command, {
-      encoding: "utf-8", timeout: 30_000, cwd,
-      stdio: ["pipe", "pipe", "pipe"],
-    }).trim();
-  } catch (e: any) {
-    if (e.stdout) return e.stdout.toString().trim();
-    return null;
-  }
-}
 
 export function checkDeprecated(projectPath: string, projectName: string): DeprecatedResult {
   const pkgPath = join(projectPath, "package.json");

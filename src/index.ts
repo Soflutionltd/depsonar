@@ -27,7 +27,7 @@ if (args.includes("--check") || args.includes("-c")) {
         const outdatedCount = Object.keys(outdated).length;
         const majorCount = Object.entries(outdated).filter(([, pkg]) => isMajorUpdate(pkg.current, pkg.latest)).length;
         let score = 100; score -= Math.min(outdatedCount * 3, 40); score -= majorCount * 10; score = Math.max(0, Math.min(100, score));
-        entries.push({ project: info.name, path: info.path, language: info.language, framework: info.framework, outdatedCount, majorCount, securityIssues: 0, score, checkedAt: new Date().toISOString() });
+        entries.push({ project: info.name, path: info.path, language: info.language, framework: info.framework, outdatedCount, majorCount, securityIssues: null, score, checkedAt: new Date().toISOString() });
       } catch {}
     }
     writeCache(entries);
