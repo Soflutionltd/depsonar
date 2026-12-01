@@ -10,8 +10,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   discoverProjects, getOutdated, isMajorUpdate,
-  groupByEcosystem, buildUpdateCommand, getSecurityIssues,
-  computeHealthReport, run, loadConfig, saveConfig,
+  groupByEcosystem, buildUpdatePlan, getSecurityIssues,
+  computeHealthReport, runSteps, loadConfig, saveConfig,
   getFrameworkVersion, writeCache,
 } from "./services/project.js";
 import type { CacheEntry } from "./types.js";
@@ -162,8 +162,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         majorCount: Object.values(outdated).filter(p => isMajorUpdate(p.current, p.latest)).length,
         securityIssues: security, health, groups: enrichedGroups,
         updateCommands: {
-          safe: buildUpdateCommand(info, undefined, "minor"),
-          latest: buildUpdateCommand(info, undefined, "latest"),
+          safe: buildUpdatePlan(info, undefined, "minor").display,
+          latest: buildUpdatePlan(info, undefined, "latest").display,
         },
       });
     } catch (err: any) {
@@ -188,13 +188,18 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const projects = discoverProjects();
     const info = projects.find(p => p.name === project);
     if (!info) return jsonRes(res, { error: "Project not found" }, 404);
-    const cmd = buildUpdateCommand(info, packages, level);
-    if (dryRun) return jsonRes(res, { command: cmd, dryRun: true });
+    let plan;
     try {
-      const output = run(cmd, info.path);
-      return jsonRes(res, { command: cmd, output, success: true });
+      plan = buildUpdatePlan(info, packages, level);
     } catch (err: any) {
-      return jsonRes(res, { command: cmd, error: err.message, success: false });
+      return jsonRes(res, { error: err.message, success: false }, 400);
+    }
+    if (dryRun) return jsonRes(res, { command: plan.display, dryRun: true });
+    try {
+      const output = runSteps(plan.steps, info.path);
+      return jsonRes(res, { command: plan.display, output, success: true });
+    } catch (err: any) {
+      return jsonRes(res, { command: plan.display, error: err.message, success: false });
     }
   }
 
@@ -248,9 +253,8 @@ server.listen(PORT, "127.0.0.1", () => {
     for (const name of autoList) {
       const info = projects.find(p => p.name === name);
       if (!info) continue;
-      const cmd = buildUpdateCommand(info, undefined, "minor");
       try {
-        run(cmd, info.path);
+        runSteps(buildUpdatePlan(info, undefined, "minor").steps, info.path);
         ok++;
         console.error(`[depsonar]   ✓ ${name}`);
       } catch (e: any) {

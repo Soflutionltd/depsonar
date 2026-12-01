@@ -20,8 +20,8 @@ import {
   writeCache,
   getFrameworkVersion,
   loadConfig,
-  buildUpdateCommand,
-  run,
+  buildUpdatePlan,
+  runSteps,
 } from "./services/project.js";
 import type { CacheEntry } from "./types.js";
 
@@ -86,9 +86,9 @@ export async function main() {
         const info = projects.find((p) => p.name === entry.project);
         if (!info) continue;
         try {
-          const cmd = buildUpdateCommand(info, undefined, "minor");
-          console.error(`  ${entry.project}: $ ${cmd}`);
-          run(cmd, info.path);
+          const plan = buildUpdatePlan(info, undefined, "minor");
+          console.error(`  ${entry.project}: $ ${plan.display}`);
+          runSteps(plan.steps, info.path);
           console.error(`  ${entry.project}: ✅ updated`);
         } catch (err: any) {
           console.error(`  ${entry.project}: ❌ ${err.message}`);

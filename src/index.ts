@@ -12,7 +12,7 @@ if (args.includes("--check") || args.includes("-c")) {
   await import("./dashboard.js");
 } else if (args.includes("--daemon")) {
   // Headless daemon: background scan + auto-update, no HTTP server
-  const { discoverProjects, getOutdated, isMajorUpdate, writeCache, loadConfig, buildUpdateCommand, run } = await import("./services/project.js");
+  const { discoverProjects, getOutdated, isMajorUpdate, writeCache, loadConfig, buildUpdatePlan, runSteps } = await import("./services/project.js");
   const SCAN_INTERVAL = 12 * 60 * 60 * 1000;
   const UPDATE_INTERVAL = 24 * 60 * 60 * 1000;
 
@@ -42,7 +42,7 @@ if (args.includes("--check") || args.includes("-c")) {
     for (const name of autoList) {
       const info = projects.find(p => p.name === name);
       if (!info) continue;
-      try { run(buildUpdateCommand(info, undefined, "minor"), info.path); console.error(`  ✓ ${name}`); }
+      try { runSteps(buildUpdatePlan(info, undefined, "minor").steps, info.path); console.error(`  ✓ ${name}`); }
       catch (e: any) { console.error(`  ✗ ${name}: ${e.message}`); }
     }
     await daemonScan();

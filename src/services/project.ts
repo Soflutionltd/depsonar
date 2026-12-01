@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync, statSync } from "fs";
 import { join, basename, resolve, relative } from "path";
 import { homedir } from "os";
@@ -81,6 +81,37 @@ export function run(cmd: string, cwd: string): string {
         : String(err);
     throw new Error(`Command failed: ${cmd}\n${message}`);
   }
+}
+
+/** One program and its arguments, started without a shell: no argument is ever parsed as shell syntax. */
+export interface CommandStep {
+  file: string;
+  args: string[];
+}
+
+export function formatSteps(steps: CommandStep[]): string {
+  return steps.map((step) => [step.file, ...step.args].join(" ")).join(" && ");
+}
+
+/** Runs each step in order without a shell and stops at the first one that fails. */
+export function runSteps(steps: CommandStep[], cwd: string): string {
+  let output = "";
+  for (const step of steps) {
+    try {
+      output += execFileSync(step.file, step.args, {
+        cwd,
+        encoding: "utf-8",
+        timeout: COMMAND_TIMEOUT,
+        stdio: ["pipe", "pipe", "pipe"],
+        env: { ...process.env, FORCE_COLOR: "0" },
+      });
+    } catch (err: unknown) {
+      const stderr = err && typeof err === "object" && "stderr" in err ? String((err as { stderr: unknown }).stderr).trim() : "";
+      const message = stderr || (err instanceof Error ? err.message : String(err));
+      throw new Error(`Command failed: ${formatSteps([step])}\n${message}`);
+    }
+  }
+  return output;
 }
 
 function cmdExists(cmd: string): boolean {
@@ -704,40 +735,126 @@ export function computeHealthReport(info: ProjectInfo): HealthReport {
 
 // ─── Update Commands ───────────────────────────────────────────────────
 
-export function buildUpdateCommand(info: ProjectInfo, packages: string | undefined, level: string): string {
+interface PackageGrammar {
+  /** What a valid name looks like, quoted in the refusal message. */
+  example: string;
+  name: RegExp;
+  /** Separator between name and version when the update command of this ecosystem accepts one. */
+  versionSeparator?: string;
+}
+
+// A version, a tag or a pseudo-version: starts with a letter or a digit, so it is never read as an option.
+const SAFE_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]*$/;
+
+// Every grammar starts with a letter, a digit, "@" or "_": a package argument can never be an option ("-x").
+const PACKAGE_GRAMMARS: Record<Language, PackageGrammar | null> = {
+  // npm's own rule (validate-npm-package-name), plus the capitals of legacy names, minus a leading "-" or ".".
+  node: { example: "svelte, @sveltejs/kit, vite@6.4.1", name: /^(@[A-Za-z0-9~][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~][A-Za-z0-9._~-]*$/, versionSeparator: "@" },
+  python: { example: "requests, django==5.2.1", name: /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$/, versionSeparator: "==" },
+  rust: { example: "serde, tokio@1.40.0", name: /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, versionSeparator: "@" },
+  go: { example: "golang.org/x/text, github.com/gin-gonic/gin@v1.10.0", name: /^[A-Za-z0-9][A-Za-z0-9._~-]*(\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$/, versionSeparator: "@" },
+  php: { example: "symfony/console", name: /^[a-z0-9]([_.-]?[a-z0-9]+)*\/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$/ },
+  ruby: { example: "rails", name: /^[A-Za-z0-9][A-Za-z0-9._-]*$/ },
+  dart: { example: "http, flutter_riverpod", name: /^[a-z_][a-z0-9_]*$/ },
+  swift: { example: "swift-argument-parser", name: /^[A-Za-z0-9][A-Za-z0-9._-]*$/ },
+  kotlin: null,
+};
+
+/**
+ * Splits the `packages` argument and checks every entry against the grammar of the ecosystem.
+ * Anything else is refused before a single command runs: these strings become process arguments.
+ */
+export function parsePackageSpecs(packages: string | undefined, language: Language): string[] {
+  const specs = (packages ?? "").split(/\s+/).filter(Boolean);
+  if (specs.length === 0) return [];
+
+  const langName = LANGUAGE_MARKERS[language]?.name ?? language;
+  const grammar = PACKAGE_GRAMMARS[language];
+  if (!grammar) {
+    throw new Error(`Updating chosen packages is not supported for ${langName} projects. Leave \`packages\` empty.`);
+  }
+
+  for (const spec of specs) {
+    const separator = grammar.versionSeparator;
+    const cut = separator ? spec.indexOf(separator, 1) : -1;
+    const name = cut === -1 ? spec : spec.slice(0, cut);
+    const version = cut === -1 || !separator ? null : spec.slice(cut + separator.length);
+    if (!grammar.name.test(name) || (version !== null && !SAFE_VERSION.test(version))) {
+      throw new Error(
+        `Refused package ${JSON.stringify(spec)}: not a valid ${langName} package name` +
+        (separator ? ` (optionally followed by ${separator}version)` : "") +
+        `. Expected for example: ${grammar.example}. Nothing was run.`
+      );
+    }
+  }
+  return specs;
+}
+
+/** True when `name` (and `version`, if given) can be handed to the registry tools of this ecosystem as arguments. */
+export function isPackageName(name: string, language: Language, version?: string): boolean {
+  const grammar = PACKAGE_GRAMMARS[language];
+  return Boolean(grammar?.name.test(name)) && (version === undefined || SAFE_VERSION.test(version));
+}
+
+function splitConstant(command: string): CommandStep {
+  const [file, ...args] = command.split(" ");
+  return { file, args };
+}
+
+export interface UpdatePlan {
+  steps: CommandStep[];
+  /** The same steps as one line, for reports. */
+  display: string;
+}
+
+/**
+ * The commands an update runs, as argument lists for runSteps (no shell).
+ * Throws when `packages` holds anything that is not a package name of the project's ecosystem.
+ */
+export function buildUpdatePlan(info: ProjectInfo, packages: string | undefined, level: string): UpdatePlan {
+  const specs = parsePackageSpecs(packages, info.language);
+  const steps = buildUpdateSteps(info, specs, level);
+  return { steps, display: formatSteps(steps) };
+}
+
+function buildUpdateSteps(info: ProjectInfo, specs: string[], level: string): CommandStep[] {
   const marker = LANGUAGE_MARKERS[info.language];
-  if (!marker) return `${info.packageManager} update`;
+  if (!marker) return [{ file: info.packageManager, args: ["update"] }];
+  const latest = level === "latest";
 
   if (info.language === "node") {
     const pm = info.packageManager;
-    const pkgList = packages?.trim() || "";
-    if (pm === "pnpm") {
-      if (pkgList) return level === "latest" ? `pnpm update ${pkgList} --latest` : `pnpm update ${pkgList}`;
-      return level === "latest" ? "pnpm update --latest" : "pnpm update";
+    if (pm === "pnpm") return [{ file: "pnpm", args: ["update", ...specs, ...(latest ? ["--latest"] : [])] }];
+    if (pm === "yarn") return [{ file: "yarn", args: ["upgrade", ...specs, ...(latest ? ["--latest"] : [])] }];
+
+    const versioned = specs.find((spec) => spec.indexOf("@", 1) !== -1);
+    if (versioned) {
+      throw new Error(
+        `Refused package ${JSON.stringify(versioned)}: with ${pm}, \`packages\` takes names only, not name@version. Nothing was run.`
+      );
     }
-    if (pm === "yarn") {
-      if (pkgList) return level === "latest" ? `yarn upgrade ${pkgList} --latest` : `yarn upgrade ${pkgList}`;
-      return level === "latest" ? "yarn upgrade --latest" : "yarn upgrade";
-    }
-    if (pm === "bun") return pkgList ? `bun update ${pkgList}` : "bun update";
+    if (pm === "bun") return [{ file: "bun", args: ["update", ...specs] }];
     // npm: npm update only bumps within semver range, useless for real updates
     // Use npx npm-check-updates to actually bump package.json then npm install
-    if (level === "latest") {
-      if (pkgList) return `npx -y npm-check-updates -u ${pkgList.split(" ").join(" ")} && npm install`;
-      return "npx -y npm-check-updates -u && npm install";
-    }
-    // minor: bump minor+patch only
-    if (pkgList) return `npx -y npm-check-updates -u --target minor ${pkgList.split(" ").join(" ")} && npm install`;
-    return "npx -y npm-check-updates -u --target minor && npm install";
+    return [
+      { file: "npx", args: ["-y", "npm-check-updates", "-u", ...(latest ? [] : ["--target", "minor"]), ...specs] },
+      { file: "npm", args: ["install"] },
+    ];
   }
 
   if (info.language === "python") {
-    const pkgList = packages?.trim() || "";
-    if (pkgList) return `pip install --upgrade ${pkgList}`;
-    return `pip install --upgrade -r requirements.txt`;
+    return [{ file: "pip", args: ["install", "--upgrade", ...(specs.length > 0 ? specs : ["-r", "requirements.txt"])] }];
   }
 
-  return level === "latest" ? marker.updateLatestCmd : marker.updateCmd;
+  const base = splitConstant(latest ? marker.updateLatestCmd : marker.updateCmd);
+  if (specs.length === 0) return [base];
+
+  switch (info.language) {
+    case "rust": return [{ file: "cargo", args: ["update", ...specs.flatMap((spec) => ["-p", spec])] }];
+    case "go": return [{ file: "go", args: ["get", "-u", ...specs] }];
+    case "php": return [{ file: "composer", args: ["update", ...specs, ...(latest ? ["--with-all-dependencies"] : [])] }];
+    default: return [{ file: base.file, args: [...base.args, ...specs] }];
+  }
 }
 
 // ─── Cache ─────────────────────────────────────────────────────────────

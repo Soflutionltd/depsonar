@@ -44,7 +44,8 @@ import {
   checkOutdated,
   isMajorUpdate,
   computeHealthReport,
-  buildUpdateCommand,
+  buildUpdatePlan,
+  runSteps,
   getFrameworkVersion,
   run,
   readCache,
@@ -248,6 +249,9 @@ Examples:
         const info = getProjectInfo(projectPath);
         if (!info) return error(`Cannot read project at ${projectPath}`);
 
+        // Before anything runs: a refused `packages` argument stops here.
+        const plan = buildUpdatePlan(info, packages, level);
+
         const beforeOutdated = getOutdated(projectPath, info);
         const beforeCount = Object.keys(beforeOutdated).length;
 
@@ -259,13 +263,12 @@ Examples:
           return text(`# Preview: ${info.name}\n\n${formatOutdated(beforeOutdated, info.language)}`);
         }
 
-        const cmd = buildUpdateCommand(info, packages, level);
-        run(cmd, projectPath);
+        runSteps(plan.steps, projectPath);
 
         const afterOutdated = getOutdated(projectPath, info);
         const afterCount = Object.keys(afterOutdated).length;
 
-        return text(formatUpdateResult(info.name, cmd, beforeCount, afterCount, afterOutdated));
+        return text(formatUpdateResult(info.name, plan.display, beforeCount, afterCount, afterOutdated));
       } catch (err) {
         return error(err instanceof Error ? err.message : String(err));
       }
@@ -374,8 +377,7 @@ Examples:
           }
 
           try {
-            const cmd = buildUpdateCommand(info, undefined, level);
-            run(cmd, info.path);
+            runSteps(buildUpdatePlan(info, undefined, level).steps, info.path);
             const afterOutdated = getOutdated(info.path, info);
             results.push({
               name: info.name,
@@ -1262,7 +1264,7 @@ function setupLaunchd(intervalHours: number, uninstall: boolean): string {
 
   if (uninstall) {
     try {
-      run(`launchctl unload ${plistPath}`, homedir());
+      runSteps([{ file: "launchctl", args: ["unload", plistPath] }], homedir());
     } catch { /* might not be loaded */ }
     if (existsSync(plistPath)) unlinkSync(plistPath);
     return `Background checker removed.\n\nDeleted: \`${plistPath}\``;
@@ -1303,9 +1305,9 @@ ${programArgs}
   writeFileSync(plistPath, plist, "utf-8");
 
   try {
-    run(`launchctl unload ${plistPath}`, homedir());
+    runSteps([{ file: "launchctl", args: ["unload", plistPath] }], homedir());
   } catch { /* might not exist yet */ }
-  run(`launchctl load ${plistPath}`, homedir());
+  runSteps([{ file: "launchctl", args: ["load", plistPath] }], homedir());
 
   return [
     "# Background Checker Installed ✅",

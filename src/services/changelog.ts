@@ -1,6 +1,7 @@
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
+import { isPackageName } from "./project.js";
 
 // ─── Changelog & Breaking Change Detector ──────────────────────────────
 
@@ -35,9 +36,20 @@ function cmd(command: string, cwd: string, timeout = 10000): string | null {
   }
 }
 
+// `npm view` without a shell: the package name comes from the project's files, never from a constant.
+function npmView(args: string[]): string | null {
+  try {
+    return execFileSync("npm", ["view", ...args, "--json"], {
+      encoding: "utf-8", timeout: 8000, cwd: "/tmp", stdio: ["pipe", "pipe", "pipe"],
+    }).trim();
+  } catch (e: any) {
+    return e.stdout?.toString()?.trim() || null;
+  }
+}
+
 function getChangelogUrl(packageName: string): string | null {
   // Try npm view to get repository URL
-  const info = cmd(`npm view ${packageName} repository.url homepage --json`, "/tmp", 8000);
+  const info = npmView([packageName, "repository.url", "homepage"]);
   if (!info) return null;
 
   try {
@@ -55,7 +67,7 @@ function getChangelogUrl(packageName: string): string | null {
 
 function getReleaseNotes(packageName: string, version: string): string | null {
   // Get abbreviated release info from npm
-  const info = cmd(`npm view ${packageName}@${version} description deprecated --json`, "/tmp", 8000);
+  const info = npmView([`${packageName}@${version}`, "description", "deprecated"]);
   if (!info) return null;
 
   try {
@@ -89,6 +101,20 @@ export function getProjectChangelog(projectPath: string, projectName: string): C
 
     const updateType = getUpdateType(info.current, info.latest);
     const hasBreaking = updateType === "major";
+
+    // A name or version that is not a plain npm one is never handed to `npm view` (it could be read as an option).
+    if (!isPackageName(name, "node", info.latest)) {
+      entries.push({
+        package: name,
+        currentVersion: info.current,
+        latestVersion: info.latest,
+        hasBreakingChanges: hasBreaking,
+        changelogUrl: null,
+        releaseNotes: "Not looked up on the registry: this is not a valid npm package name or version.",
+        updateType,
+      });
+      continue;
+    }
 
     entries.push({
       package: name,
