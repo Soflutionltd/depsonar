@@ -1,5 +1,5 @@
 export const SERVER_NAME = "depsonar";
-export const SERVER_VERSION = "4.1.0";
+export const SERVER_VERSION = "4.2.0";
 
 /**
  * Sent to every MCP client in the initialize result, so any agent knows how to use the server

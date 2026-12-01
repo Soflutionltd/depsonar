@@ -197,7 +197,7 @@ Started directly with `node dist/index.js`, Depsonar does not update itself: it 
 | `depsonar_setup_checker` | Installs or removes the background checker | **launchd agent or crontab** |
 | `depsonar_config` | Shows or sets the projects directory | **`~/.depsonarrc.json`** |
 
-Ten tools can cover several projects: `audit`, `cve`, `live_cve`, `deprecated`, `secrets`, `licenses`, `migrate`, `docker`, `actions` and `envcheck`. On the main branch they need a scope (`project`, `directory`, or `all: true`), and an argument a tool does not declare is refused. In version 4.1.0, a call without a scope covers every project.
+Ten tools can cover several projects: `audit`, `cve`, `live_cve`, `deprecated`, `secrets`, `licenses`, `migrate`, `docker`, `actions` and `envcheck`. Since 4.2.0 they need a scope (`project`, `directory`, or `all: true`), and an argument a tool does not declare is refused. In versions up to 4.1.0, a call without a scope covers every project.
 
 ---
 
@@ -427,7 +427,7 @@ depsonar/
 └── LICENSE (MIT)
 ```
 
-On the main branch, the server sends usage instructions to the MCP client when it connects (`SERVER_INSTRUCTIONS` in `src/constants.ts`). They are not in version 4.1.0.
+Since 4.2.0, the server sends usage instructions to the MCP client when it connects (`SERVER_INSTRUCTIONS` in `src/constants.ts`).
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md). Reporting a vulnerability: [SECURITY.md](SECURITY.md).
 

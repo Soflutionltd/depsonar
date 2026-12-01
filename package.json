@@ -1,6 +1,6 @@
 {
   "name": "depsonar",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "MCP server that checks, audits and updates the dependencies of local projects: outdated packages, known vulnerabilities, licenses, secrets. Node.js first, eight other ecosystems in part.",
   "keywords": [
     "mcp",
