@@ -555,32 +555,26 @@ function getOutdatedPub(projectPath: string): Record<string, OutdatedPackage> {
   } catch { return {}; }
 }
 
-function getOutdatedSwift(projectPath: string): Record<string, OutdatedPackage> {
-  if (!cmdExists("swift")) return {};
-  try {
-    // Swift PM doesn't have a built-in outdated command
-    // Parse Package.resolved and compare with latest tags
-    const resolvedPath = join(projectPath, "Package.resolved");
-    if (!existsSync(resolvedPath)) return {};
+/** The ecosystem has no way to tell which packages are outdated: not a failure, and never "up to date". */
+export class OutdatedCheckUnsupportedError extends Error {}
 
-    const resolved = JSON.parse(readFileSync(resolvedPath, "utf-8"));
-    const result: Record<string, OutdatedPackage> = {};
-
-    // v2 format
-    const pins = resolved.pins || resolved.object?.pins || [];
-    for (const pin of pins) {
-      const name = pin.identity || pin.package || pin.repositoryURL?.split("/").pop()?.replace(".git", "");
-      const version = pin.state?.version || pin.state?.revision?.slice(0, 8);
-      if (name && version) {
-        result[name] = {
-          current: version,
-          wanted: version,
-          latest: version, // Can't check latest without network calls to each repo
-        };
-      }
+function getOutdatedSwift(projectPath: string): never {
+  // Swift Package Manager has no outdated command, and comparing each pin with the tags of its
+  // repository is not done here. Listing the pins as "outdated" would be false: say so instead.
+  let pinned = "";
+  const resolvedPath = join(projectPath, "Package.resolved");
+  if (existsSync(resolvedPath)) {
+    try {
+      const resolved = JSON.parse(readFileSync(resolvedPath, "utf-8"));
+      const pins = resolved.pins || resolved.object?.pins || [];
+      pinned = ` ${pins.length} package(s) are pinned in Package.resolved; none was compared with a newer version.`;
+    } catch {
+      pinned = " Package.resolved could not be read.";
     }
-    return result;
-  } catch { return {}; }
+  }
+  throw new OutdatedCheckUnsupportedError(
+    `Swift: the outdated check is not implemented (Swift Package Manager has no command for it).${pinned}`
+  );
 }
 
 function getOutdatedGradle(projectPath: string): Record<string, OutdatedPackage> {

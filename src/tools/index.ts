@@ -41,6 +41,7 @@ import {
   projectRootLabel,
   ROOT_SCAN_MAX_DEPTH,
   getOutdated,
+  OutdatedCheckUnsupportedError,
   checkOutdated,
   isMajorUpdate,
   computeHealthReport,
@@ -252,7 +253,18 @@ Examples:
         // Before anything runs: a refused `packages` argument stops here.
         const plan = buildUpdatePlan(info, packages, level);
 
-        const beforeOutdated = getOutdated(projectPath, info);
+        let beforeOutdated;
+        try {
+          beforeOutdated = getOutdated(projectPath, info);
+        } catch (err) {
+          // No outdated check for this ecosystem (Swift): the update still runs, without a count.
+          if (!(err instanceof OutdatedCheckUnsupportedError)) throw err;
+          if (dry_run) {
+            return text(`# Preview: ${info.name}\n\n${err.message}\n\nWould run: \`${plan.display}\``);
+          }
+          runSteps(plan.steps, projectPath);
+          return text(`# Updated: ${info.name}\n\n**Command**: \`${plan.display}\`\n\n${err.message} How many packages changed is not known.`);
+        }
         const beforeCount = Object.keys(beforeOutdated).length;
 
         if (beforeCount === 0) {

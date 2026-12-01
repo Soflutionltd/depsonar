@@ -1,7 +1,10 @@
 // Run with: npm test (builds first, then tests dist/)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { parseCargoDryRun, checkOutdated, isMajorUpdate } from "../dist/services/project.js";
@@ -142,4 +145,67 @@ test("formatScanSummary: a failed check is not counted as up to date", () => {
   ]);
   assert.match(output, /\*\*1\*\* up to date/);
   assert.match(output, /❌ check failed: cargo is not installed/);
+});
+
+// ─── Swift: no outdated check exists, and the report must say so ───────────────────────
+
+function swiftProject(t) {
+  const home = mkdtempSync(join(tmpdir(), "depsonar-swift-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const dir = join(home, "projects", "swiftapp");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "Package.swift"), "// swift-tools-version:5.9\n");
+  writeFileSync(join(dir, "Package.resolved"), JSON.stringify({
+    version: 2,
+    pins: [
+      { identity: "swift-argument-parser", state: { version: "1.3.0" } },
+      { identity: "swift-log", state: { revision: "0123456789abcdef" } },
+    ],
+  }));
+  return { home, dir };
+}
+
+test("swift: pinned packages are not counted as outdated, the check says it is not implemented", (t) => {
+  const { dir } = swiftProject(t);
+  const info = { name: "swiftapp", path: dir, language: "swift", framework: "Swift", packageManager: "npm", dependencies: {}, devDependencies: {} };
+  const { outdated, error } = checkOutdated(dir, info);
+  assert.deepEqual(outdated, {});
+  assert.match(error, /Swift: the outdated check is not implemented.*2 package\(s\) are pinned.*none was compared/);
+
+  const summary = formatScanSummary([{ name: "swiftapp", language: "swift", framework: "Swift", pm: "npm", fwVersion: null, outdatedCount: 0, hasMajor: false, error }]);
+  assert.match(summary, /\*\*0\*\* up to date \| \*\*0\*\* total outdated/);
+  assert.match(summary, /not implemented/);
+});
+
+test("swift: depsonar_update still runs the update and says the count is unknown", async (t) => {
+  const { home, dir } = swiftProject(t);
+  const bin = join(home, "bin");
+  const log = join(home, "calls.log");
+  mkdirSync(bin);
+  writeFileSync(log, "");
+  writeFileSync(join(bin, "swift"), `#!/bin/sh\necho "swift $*" >> "${log}"\n`);
+  chmodSync(join(bin, "swift"), 0o755);
+  writeFileSync(join(home, ".depsonarrc.json"), JSON.stringify({ projectsDir: join(home, "projects") }));
+
+  const client = new Client({ name: "depsonar-swift-test", version: "1.0.0" });
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL("../dist/index.js", import.meta.url))],
+    env: { HOME: home, USERPROFILE: home, PATH: `${bin}:/usr/bin:/bin` },
+    stderr: "pipe",
+  }));
+  t.after(() => client.close());
+
+  const check = await client.callTool({ name: "depsonar_check", arguments: { project: dir } });
+  assert.match(check.content[0].text, /not implemented/);
+  assert.doesNotMatch(check.content[0].text, /outdated Swift package/);
+
+  const preview = await client.callTool({ name: "depsonar_update", arguments: { project: dir, dry_run: true } });
+  assert.match(preview.content[0].text, /not implemented[\s\S]*Would run: `swift package update`/);
+  assert.equal(readFileSync(log, "utf-8"), "");
+
+  const update = await client.callTool({ name: "depsonar_update", arguments: { project: dir } });
+  assert.notEqual(update.isError, true, update.content[0].text);
+  assert.match(update.content[0].text, /How many packages changed is not known/);
+  assert.equal(readFileSync(log, "utf-8"), "swift package update\n");
 });

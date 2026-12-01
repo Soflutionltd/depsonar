@@ -67,7 +67,7 @@ export async function main() {
       const status = outdatedCount === 0 ? "✅" : `⚠️ ${outdatedCount} outdated`;
       console.error(`  ${info.name}: ${status}`);
     } catch (err) {
-      console.error(`  ${info.name}: ❌ error`);
+      console.error(`  ${info.name}: ❌ ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
     }
   }
 
