@@ -42,7 +42,7 @@ Projects started quickly with an AI assistant often ship with dependencies that 
 - **What an agent can do with it in your projects.** Depsonar has no confirmation step of its own: the only gate is the tool-permission prompt of your MCP client, so keep the tools below on "ask".
   - `depsonar_update` and `depsonar_update_all` run the update command of the package manager inside the project. That rewrites manifests and lockfiles and installs packages, and installing packages runs their install scripts. On npm projects the update goes through `npx -y npm-check-updates`, a third-party tool downloaded from npm at that moment.
   - `depsonar_update` applies the change as soon as it is called (`dry_run` defaults to `false`). `depsonar_update_all` defaults to a preview.
-  - `depsonar_install` runs the install command. With `clean: true` it first deletes what was installed: `node_modules`, `vendor`, `.dart_tool`, the build output (`cargo clean`, `gradlew clean`) or, for Go, the shared module cache (`go clean -modcache`).
+  - `depsonar_install` runs the install command. With `clean: true` it first deletes what was installed in the project: `node_modules`, `vendor`, `.dart_tool` or the build output (`cargo clean`, `gradlew clean`). Go and Python have nothing of the project's own to delete: nothing is cleaned, and the answer says so. In versions up to 4.1.0, `clean` on a Go project ran `go clean -modcache`, which empties the module cache shared by every Go project of the computer.
   - The read-only tools also run commands inside the project (`npm outdated`, `cargo update --dry-run`, `go list`, `composer outdated`...). On a Gradle project the outdated check runs `./gradlew dependencyUpdates`, which executes the project's own Gradle wrapper and build script.
   - The `project` argument accepts any absolute path that holds a manifest, not only folders of the configured projects directory.
   - `depsonar_setup_checker` adds a launchd agent (macOS) or a crontab line (Linux); `depsonar_config` writes `~/.depsonarrc.json`.
@@ -214,10 +214,12 @@ A project is recognised by the first manifest found, in the order of this table.
 | PHP | `composer.json` | `composer outdated --direct` | `composer update` | `composer audit` | no |
 | Ruby | `Gemfile` | `bundle outdated` | `bundle update` | no | no |
 | Dart/Flutter | `pubspec.yaml` | `flutter pub outdated` or `dart pub outdated` | `dart pub upgrade` | no | no |
-| Swift | `Package.swift` | no: the pins of `Package.resolved` are listed, with no newer version to compare to | `swift package update` | no | no |
+| Swift | `Package.swift` | no: the check answers that it is not implemented (Swift Package Manager has no outdated command) | `swift package update` | no | no |
 | Kotlin/Java | `build.gradle.kts`, `build.gradle` | Only with the [Gradle Versions Plugin](https://github.com/ben-manes/gradle-versions-plugin) in the project | no: the command only produces the report | no | no |
 
 The built-in advisory list, the license check, the deprecated-package check, the changelog preview, the migration detector and the documentation tools are for npm projects only.
+
+With the `packages` argument, `depsonar_update` updates the named packages only: `pnpm update a b`, `yarn upgrade a b`, `bun update a b`, `npx -y npm-check-updates -u a b`, `pip install --upgrade a b`, `cargo update -p a -p b`, `go get -u a b`, `composer update a b`, `bundle update a b`, `dart pub upgrade a b`, `swift package update a b`. A version can follow the name where the command takes one (`name@version` for pnpm, yarn, cargo and go, `name==version` for pip). Kotlin/Java has no per-package update: the argument is refused there.
 
 ## Where the data comes from
 
@@ -265,11 +267,22 @@ Ask the assistant to "set up background checking every 6 hours", which calls `de
 
 `depsonar --dashboard` starts a local web page on `http://127.0.0.1:24681` that lists the projects, shows the outdated packages of each and can run updates. `depsonar --daemon` runs the same scan every 12 hours without the page. Both are optional, and neither is started by the MCP server.
 
-The dashboard has no login. It listens on the loopback address only, and anything that can reach that port can start scans and updates: run it only while you use it. In version 4.1.0 its page file is missing from the npm package, so it works from a git clone only ([Known limits](#known-limits)).
+The dashboard's API can start scans and updates, so it only answers to its own page:
+
+- it listens on `127.0.0.1` only;
+- a request whose `Host` header is not `127.0.0.1:24681` or `localhost:24681` is refused (a website cannot reach it by pointing its own domain name at your computer), and so is a request sent by another origin; no cross-origin (CORS) header is ever sent;
+- every `/api` route needs an access token: 32 random bytes drawn at each launch and printed in the address shown at startup (`http://127.0.0.1:24681/#token=...`). Open that address: the page keeps the token for the tab and takes it out of the address bar. Opened without it, the page loads but shows nothing;
+- a request that changes something must be a `POST` with `Content-Type: application/json`.
+
+What remains true: there is no user account, so anyone who can read the startup output (your terminal, or a log file you redirect it to) has the token until the process stops. Run the dashboard only while you use it.
+
+Each project has an "Auto" switch. A project switched on receives the minor updates on its own, without a prompt: from the dashboard and from `--daemon` every 24 hours, and from the background checker at each of its runs. The list is the `autoUpdate` key of `~/.depsonarrc.json`.
+
+In versions up to 4.1.0, the dashboard has none of these protections (any web page open in your browser can send it an update request while it runs), its page file is missing from the npm package, so it works from a git clone only, and the "Auto" switch has no effect ([Known limits](#known-limits)).
 
 ## Configuration
 
-The projects directory is the folder whose direct sub-folders are your projects. Depsonar takes the first of: `projectsDir` in `~/.depsonarrc.json` (or `~/.config/depsonar/config.json`), the `DEPUP_PROJECTS_DIR` environment variable, then the first existing folder among `~/Cursor/App`, `~/Projects`, `~/Developer`, `~/Code` and `~/dev`.
+The projects directory is the folder whose direct sub-folders are your projects. Depsonar takes the first of: `projectsDir` in `~/.depsonarrc.json` (or `~/.config/depsonar/config.json`), the `DEPSONAR_PROJECTS_DIR` environment variable (`DEPUP_PROJECTS_DIR`, its former name, is still read), then the first existing folder among `~/Projects`, `~/Developer`, `~/Code` and `~/dev`. Versions up to 4.1.0 only read `DEPUP_PROJECTS_DIR`.
 
 ```json
 {
@@ -324,10 +337,11 @@ A copy started with `npx` also stays in npm's cache (`~/.npm/_npx`); it does not
 **What a clean result means**
 
 - **A clean audit is not "no vulnerability".** `depsonar_audit` reports what the underlying tool knows about the packages in the lockfile, on that day. It says nothing about your own code, about packages no advisory has been written for, or about ecosystems with no audit (Ruby, Dart, Swift, Kotlin/Java, and Node projects on yarn or bun, which are reported as not supported).
-- **In the multi-project reports, only projects with findings or errors are listed.** A project that does not appear was either clean or not covered. For Python, PHP and Go, an audit command that produces no output is treated as clean.
+- **In the multi-project audit report, only projects with findings or errors are listed.** A project that does not appear was clean. An audit tool that is missing, fails or prints nothing is reported as an error ("NOT audited"), for every ecosystem. In versions up to 4.1.0, an empty output of `pip-audit`, `composer audit` or `govulncheck` is read as clean, and the output of current `govulncheck` versions is never understood: a Go audit always comes back clean.
+- **The Python audit only reads `requirements.txt`**, with `pip-audit`. Without that file or that tool, the project is reported as not audited. Packages `pip-audit` could not look up are named in the report.
 - **`depsonar_live_cve` skips what it cannot read.** PHP, Ruby, Dart, Swift and Kotlin/Java projects are not queried and come back with no finding. Python is checked only for lines pinned with `==` in `requirements.txt` (not `pyproject.toml`, `poetry.lock` or `uv.lock`). A Node project with only a `yarn.lock` or a bun lockfile is checked for its direct dependencies only.
 - **`depsonar_cve` is a short, dated list**, not a vulnerability database: 11 advisories, none after January 2026.
-- **Severities are approximate outside npm.** PHP and Go findings are all labelled "high"; Python findings are "high" when a fix exists and "moderate" otherwise.
+- **Severities are those of the audit tool, never a guess.** `pip-audit` and `govulncheck` give none, and `cargo audit` gives a CVSS vector, not a level: those findings are labelled "unknown". A Composer advisory keeps its own severity when it has one. For Go, each finding says whether `govulncheck` found a call to the vulnerable code. In versions up to 4.1.0 these severities are made up ("high" for PHP and Go, "high" or "moderate" for Python, "low" for Rust).
 
 **Secret scan**
 
@@ -340,29 +354,32 @@ A copy started with `npx` also stays in npm's cache (`~/.npm/_npx`); it does not
 
 **License check**
 
-- npm projects only, and only with `node_modules` installed. Without it, the report reads the same as a clean one.
-- It reads the real folders at the top level of `node_modules` and skips symbolic links. With pnpm's default layout every entry there is a link, so no package is read and the report reads the same as a clean one. With npm, packages nested inside another package's `node_modules` are not read.
-- It trusts the `license` field and does not read license files. A license spelled in a way it does not know is reported as unknown. For a single project, packages with an unknown license are listed only when a copyleft or non-commercial license is also found.
+- npm projects only, and only with `node_modules` installed. A project whose dependencies could not be read (not an npm project, no `node_modules`, nothing readable in it) is listed as "not checked", with the reason, and is never counted as clean. The report gives the number of packages read.
+- It reads the packages at the top level of `node_modules`, symbolic links included. With pnpm's default layout those are the direct dependencies only: the indirect ones, under `node_modules/.pnpm`, are not read. With npm, packages nested inside another package's `node_modules` are not read.
+- It trusts the `license` field and does not read license files. A license spelled in a way it does not know is reported as unknown, and listed.
+- In versions up to 4.1.0, symbolic links are skipped, so a pnpm project has no package read, and a report with nothing read says "All dependencies use permissive licenses".
 - It is a first filter, not legal advice.
 
 **Updates**
 
-- No backup, no undo, no test run. A failed update can leave the project half updated.
+- No backup, no undo, no test run. A failed update can leave the project half updated. A step that fails stops the update and is reported as an error.
 - `patch` is not implemented as a separate level: it behaves like `minor`. For Python, Rust, Go, Ruby, Swift and bun projects, the level makes no difference.
 - `dry_run` shows the list of outdated packages, not the command's exact effect.
-- The `packages` argument is passed to a shell command as written. Review it in your MCP client's approval prompt.
+- The `packages` argument is checked against the package-name grammar of the project's ecosystem, and each name is handed to the package manager as a separate argument, without a shell. Anything else (a space-separated command, `$(...)`, an option such as `--registry=...`, a name that starts with `-`) is refused before any command runs. It still chooses what gets installed: review it in your MCP client's approval prompt. In versions up to 4.1.0 this argument is pasted into a shell command as written, so it can run any command: update.
+- With npm and bun, `packages` takes names only (`name@version` is refused).
 - Python updates go to whichever environment `pip` points at. Activate the project's virtual environment before starting the client, or do not use the update tools on Python projects.
 - Commands are synchronous and stop after 120 seconds at most. A large monorepo or a slow registry can hit that limit, and the server answers nothing else meanwhile.
 
 **Coverage**
 
 - Projects are found one level below the projects directory. Deeper ones are reached by passing their path.
-- Swift has no real outdated check, and Kotlin/Java has neither update nor audit ([table](#supported-ecosystems)).
+- Swift has no outdated check: `depsonar_check`, `depsonar_scan` and `depsonar_health` say so instead of listing packages, and `depsonar_update` runs `swift package update` without being able to count what changed. Kotlin/Java has neither update nor audit ([table](#supported-ecosystems)). In versions up to 4.1.0, every pinned Swift package is counted as outdated.
 - The migration detector knows Svelte 4 to 5 and Next.js 13 to 14 and 14 to 15, by pattern matching. It does not rewrite code.
 - `depsonar_changelog` calls `npm outdated`, whatever the project's package manager, and the changelog link is a guess (`CHANGELOG.md` on the `main` branch of the package's GitHub repository).
 - The built-in list of replaced packages includes widely used packages that are not deprecated (lodash, chalk, uuid, dotenv...): read it as suggestions.
 - The tables for end-of-life runtimes, Docker images and GitHub Actions are compiled into the package; the Docker and Actions tables are dated February 2026 in the source. A version released since then is unknown to them: for example, the Actions table gives `actions/checkout@v4` as the latest.
-- In version 4.1.0 the dashboard page is not in the npm package, and the per-project auto-update switch of the dashboard and of `--daemon` has no effect.
+- The per-project "Auto" switch runs minor updates unattended, with no test and no backup: switch it on only for projects under git. In version 4.1.0 it has no effect, and the dashboard page is not in the npm package.
+- In version 4.1.0 the stale-lockfile check of `depsonar_envcheck` never runs, and the background checker is always scheduled through `npx depsonar --check` instead of the installed script.
 - Windows is not supported.
 
 ---

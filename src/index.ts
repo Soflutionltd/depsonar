@@ -50,7 +50,7 @@ if (args.includes("--check") || args.includes("-c")) {
   }
 
   console.error(`[depsonar] Daemon mode started. Scan every 12h, auto-update every 24h.`);
-  console.error(`[depsonar] Toggle auto-update per project via dashboard or depsonar_config.`);
+  console.error(`[depsonar] Toggle auto-update per project in the dashboard (the autoUpdate list of ~/.depsonarrc.json).`);
   await daemonScan();
   setInterval(daemonScan, SCAN_INTERVAL);
   setInterval(daemonUpdate, UPDATE_INTERVAL);
