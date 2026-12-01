@@ -103,7 +103,9 @@ export const LANGUAGE_MARKERS: Record<string, LanguageMarker> = {
     updateCmd: "go get -u ./...",
     updateLatestCmd: "go get -u ./...",
     installCmd: "go mod download",
-    cleanCmd: "go clean -modcache",
+    // Go keeps modules in one cache shared by every project of the machine (`go clean -modcache`
+    // empties all of it): there is nothing of the project's own to delete.
+    cleanCmd: "",
     auditCmd: "govulncheck -json ./...",
     parseOutdated: "go",
   },

@@ -2,7 +2,7 @@
 // The tools as an MCP client sees them: argument names and scan scope.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -95,4 +95,37 @@ test("a call that names no project, no directory and not all scans nothing", asy
   for (const args of [{ project: app }, { project: "app" }, { directory: projects }, { all: true }]) {
     assert.doesNotMatch(await call(args), /No scope given/, JSON.stringify(args));
   }
+});
+
+test("depsonar_install with clean on a Go project never empties the shared module cache", async (t) => {
+  const { home, projects } = sandbox();
+  const goApp = join(projects, "goapp");
+  const bin = join(home, "bin");
+  const log = join(home, "go-calls.log");
+  mkdirSync(goApp);
+  mkdirSync(bin);
+  writeFileSync(join(goApp, "go.mod"), "module example.com/goapp\n\ngo 1.22\n");
+  // A fake `go` that only records its arguments.
+  writeFileSync(join(bin, "go"), `#!/bin/sh\necho "go $*" >> "${log}"\n`);
+  chmodSync(join(bin, "go"), 0o755);
+  writeFileSync(log, "");
+
+  const client = new Client({ name: "depsonar-tools-test", version: "1.0.0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [serverEntry],
+      env: { HOME: home, USERPROFILE: home, PATH: `${bin}:/usr/bin:/bin` },
+      stderr: "pipe",
+    })
+  );
+  t.after(async () => {
+    await client.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const result = await client.callTool({ name: "depsonar_install", arguments: { project: goApp, clean: true } });
+  assert.notEqual(result.isError, true, result.content[0].text);
+  assert.equal(readFileSync(log, "utf-8"), "go mod download\n");
+  assert.match(result.content[0].text, /Nothing was cleaned: Go keeps modules in a cache shared by every project/);
 });

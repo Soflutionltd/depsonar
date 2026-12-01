@@ -433,7 +433,7 @@ Examples:
     "depsonar_install",
     {
       title: "Install Dependencies",
-      description: `Fresh install. Use clean=true to nuke node_modules/vendor first.
+      description: `Fresh install. Use clean=true to delete the project's own install folder first (node_modules, vendor, .dart_tool, build output). Go and Python have none: nothing is cleaned and the answer says so.
 
 Examples:
   - "Install deps for JobPin"
@@ -448,8 +448,14 @@ Examples:
         if (!info) return error(`Cannot read project at ${projectPath}`);
 
         const marker = LANGUAGE_MARKERS[info.language];
+        let cleanNote = "";
         if (clean && marker?.cleanCmd) {
           run(marker.cleanCmd, projectPath);
+          cleanNote = ` after \`${marker.cleanCmd}\``;
+        } else if (clean) {
+          cleanNote = info.language === "go"
+            ? "\n\n⚠️ Nothing was cleaned: Go keeps modules in a cache shared by every project on this machine, and depsonar does not empty it."
+            : `\n\n⚠️ Nothing was cleaned: ${marker?.name ?? info.language} projects have no install folder of their own to delete.`;
         }
 
         const installCmd = info.language === "node"
@@ -459,7 +465,7 @@ Examples:
         const output = run(installCmd, projectPath);
         const preview = output.length > 3000 ? output.slice(-3000) : output;
 
-        return text(`# ${info.name}\n\n\`${installCmd}\`${clean ? " (clean)" : ""} done.\n\n\`\`\`\n${preview}\n\`\`\``);
+        return text(`# ${info.name}\n\n\`${installCmd}\` done${cleanNote}${cleanNote.startsWith("\n") ? "" : "."}\n\n\`\`\`\n${preview}\n\`\`\``);
       } catch (err) {
         return error(err instanceof Error ? err.message : String(err));
       }
