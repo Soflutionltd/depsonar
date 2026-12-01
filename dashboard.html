@@ -162,8 +162,32 @@ const TYPE_EXPLAIN={
 let allProjects=[];
 let autoUpdateList=[];
 
+// The access token arrives in the address printed by `depsonar --dashboard` (#token=...).
+// It is kept for this tab only and taken out of the address bar; every API call sends it.
+let accessToken='';
+{
+  const m=location.hash.match(/^#token=([0-9a-f]{64})$/);
+  if(m){
+    accessToken=m[1];
+    try{sessionStorage.setItem('depsonar-token',accessToken)}catch(e){}
+    history.replaceState(null,'',location.pathname);
+  }else{
+    try{accessToken=sessionStorage.getItem('depsonar-token')||''}catch(e){}
+  }
+}
+function api(path,options){
+  const o=options||{};
+  const headers=Object.assign({},o.headers,{'X-Depsonar-Token':accessToken});
+  const init=Object.assign({},o,{headers});
+  if(o.method==='POST'){headers['Content-Type']='application/json';init.body=o.body||'{}'}
+  return fetch(path,init).then(r=>{if(r.status===401)showTokenNeeded();return r});
+}
+function showTokenNeeded(){
+  document.getElementById('projects').innerHTML='<div class="empty"><h2>Access token needed</h2><p>Open the address printed in the terminal by <code>depsonar --dashboard</code>: it carries the access token of this launch.</p></div>';
+}
+
 async function loadAutoUpdate(){
-  try{const r=await fetch('/api/autoupdate');const d=await r.json();autoUpdateList=d.autoUpdate||[];}catch(e){}
+  try{const r=await api('/api/autoupdate');const d=await r.json();autoUpdateList=d.autoUpdate||[];}catch(e){}
 }
 
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
@@ -174,7 +198,8 @@ function timeAgo(d){const s=Math.floor((Date.now()-d)/1000);if(s<60)return 'just
 async function loadData(){
   try{
     await loadAutoUpdate();
-    const r=await fetch('/api/status');
+    const r=await api('/api/status');
+    if(!r.ok)return;
     const d=await r.json();
     allProjects=d.projects||[];
     renderOverview(d);
@@ -242,7 +267,7 @@ async function openDetail(name){
   document.getElementById('d-body').innerHTML='<div style="text-align:center;padding:40px;color:var(--dim)"><span class="spinner"></span> Scanning dependencies live...</div>';
 
   try{
-    const r=await fetch('/api/project/'+encodeURIComponent(name));
+    const r=await api('/api/project/'+encodeURIComponent(name));
     const d=await r.json();
     if(d.error){document.getElementById('d-body').innerHTML='<div class="empty">Error: '+esc(d.error)+'</div>';return}
     renderDetail(d);
@@ -370,7 +395,7 @@ async function runUpdate(project, level, packages){
   try{
     const body={project, level};
     if(packages) body.packages=packages;
-    const r=await fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const r=await api('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d=await r.json();
     clearInterval(iv);
     const b=document.getElementById('single-update-bar');
@@ -406,8 +431,8 @@ async function dryRun(project){
   el.innerHTML='<div class="update-result"><span class="spinner"></span> Generating commands...</div>';
   try{
     const [r1,r2]=await Promise.all([
-      fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project,level:'minor',dryRun:true})}),
-      fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project,level:'latest',dryRun:true})})
+      api('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project,level:'minor',dryRun:true})}),
+      api('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project,level:'latest',dryRun:true})})
     ]);
     const [d1,d2]=await Promise.all([r1.json(),r2.json()]);
     el.innerHTML=`<div class="update-result">
@@ -422,7 +447,7 @@ async function dryRun(project){
 
 async function toggleAutoUpdate(project, enabled){
   try{
-    await fetch('/api/autoupdate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project,enabled})});
+    await api('/api/autoupdate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project,enabled})});
     await loadAutoUpdate();
   }catch(e){console.error(e)}
 }
@@ -474,7 +499,7 @@ async function updateAllProjects(){
     document.getElementById('upd-list').appendChild(row);
 
     try{
-      const r=await fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:proj.project,level:'minor'})});
+      const r=await api('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:proj.project,level:'minor'})});
       const d=await r.json();
       const ok=d.success!==false;
       results.push({project:proj.project,success:ok});
@@ -534,11 +559,11 @@ async function triggerScan(){
   ov.style.display='flex';
 
   try{
-    await fetch('/api/scan',{method:'POST'});
+    await api('/api/scan',{method:'POST'});
     // Poll progress
     const poll=setInterval(async()=>{
       try{
-        const r=await fetch('/api/scan/progress');
+        const r=await api('/api/scan/progress');
         const d=await r.json();
         const bar=document.getElementById('scan-bar');
         const lbl=document.getElementById('scan-label');

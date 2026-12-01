@@ -9,7 +9,8 @@ if (args.includes("--check") || args.includes("-c")) {
   const { main } = await import("./checker.js");
 } else if (args.includes("--dashboard") || args.includes("-d")) {
   // Dashboard mode with built-in scheduler
-  await import("./dashboard.js");
+  const { startDashboard } = await import("./dashboard.js");
+  startDashboard();
 } else if (args.includes("--daemon")) {
   // Headless daemon: background scan + auto-update, no HTTP server
   const { discoverProjects, getOutdated, isMajorUpdate, writeCache, loadConfig, buildUpdatePlan, runSteps } = await import("./services/project.js");

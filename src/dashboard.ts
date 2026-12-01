@@ -2,9 +2,15 @@
 /**
  * depsonar dashboard v3: Full dependency management interface
  * http://127.0.0.1:24681
+ *
+ * The API can run commands in the user's projects, so every request is checked: loopback
+ * listener, exact Host header (DNS rebinding), same-origin Origin, and a random token that
+ * only the address printed at startup carries.
  */
-import { createServer, IncomingMessage, ServerResponse } from "node:http";
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,33 +35,106 @@ function readCacheFile() {
   try { return JSON.parse(readFileSync(CACHE_PATH, "utf-8")); } catch { return null; }
 }
 
+export const TOKEN_HEADER = "x-depsonar-token";
+const MAX_BODY_BYTES = 64 * 1024;
+const UPDATE_LEVELS = ["patch", "minor", "latest"];
+
+/** A request refused with a status and a message, instead of a crash or a silent default. */
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+// No Access-Control-Allow-* header anywhere: another origin can neither read a response nor pass a preflight.
 function jsonRes(res: ServerResponse, data: unknown, status = 200) {
   res.writeHead(status, {
     "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
   });
   res.end(JSON.stringify(data));
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
-  return new Promise((resolve) => {
-    let body = "";
-    req.on("data", (c: Buffer) => { body += c.toString(); });
-    req.on("end", () => resolve(body));
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new HttpError(413, `Request body larger than ${MAX_BODY_BYTES} bytes.`));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf-8")));
+    req.on("error", reject);
   });
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const raw = await readBody(req);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new HttpError(400, "Request body is not valid JSON.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new HttpError(400, "Request body must be a JSON object.");
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function header(req: IncomingMessage, name: string): string {
+  const value = req.headers[name];
+  return typeof value === "string" ? value : "";
+}
+
+function sameToken(given: string, expected: string): boolean {
+  // Hashed first so both buffers have the same length, whatever was sent.
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
+/**
+ * Refuses, before any route runs, a request that does not come from the dashboard page itself.
+ * `port` is the port the server really listens on.
+ */
+function assertTrustedRequest(req: IncomingMessage, url: string, port: number, token: string): void {
+  // The browser sends the name it was given: a rebinding site arrives as "evil.example:24681".
+  const host = header(req, "host");
+  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
+    throw new HttpError(403, "Refused: this dashboard only answers to 127.0.0.1 or localhost on its own port.");
+  }
+  const origin = header(req, "origin");
+  if (origin && origin !== `http://${host}`) {
+    throw new HttpError(403, "Refused: request sent by another origin.");
+  }
+  if (req.method !== "GET" && req.method !== "POST") {
+    throw new HttpError(405, "Only GET and POST are accepted.");
+  }
+  if (!url.startsWith("/api/")) return;
+
+  if (!sameToken(header(req, TOKEN_HEADER), token)) {
+    throw new HttpError(401, "Missing or wrong access token. Open the address printed by `depsonar --dashboard`: it carries the token.");
+  }
+  if (req.method === "POST" && !/^application\/json\s*(;|$)/i.test(header(req, "content-type"))) {
+    throw new HttpError(415, "POST requests must be sent with Content-Type: application/json.");
+  }
 }
 
 let htmlCache: string | null = null;
 function getHtml(): string {
   if (htmlCache) return htmlCache;
   const htmlPath = join(__dirname, "..", "dashboard.html");
-  if (existsSync(htmlPath)) {
-    htmlCache = readFileSync(htmlPath, "utf-8");
-    return htmlCache;
+  if (!existsSync(htmlPath)) {
+    throw new HttpError(500, `Dashboard page not found at ${htmlPath}: the installation is incomplete.`);
   }
-  return "<h1>dashboard.html not found</h1>";
+  htmlCache = readFileSync(htmlPath, "utf-8");
+  return htmlCache;
 }
 
 // ─── Inline scan with progress tracking ────────────────────────────────
@@ -108,32 +187,26 @@ async function runScanWithProgress() {
 }
 
 // ─── Request Handler ───────────────────────────────────────────────────
-async function handleRequest(req: IncomingMessage, res: ServerResponse) {
+async function handleRequest(req: IncomingMessage, res: ServerResponse, token: string) {
   const url = req.url || "/";
-
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    });
-    return res.end();
-  }
+  const port = (req.socket.address() as AddressInfo).port;
+  assertTrustedRequest(req, url, port, token);
+  const isGet = req.method === "GET";
 
   // API: Overview + progress
-  if (url === "/api/status") {
+  if (url === "/api/status" && isGet) {
     const cache = readCacheFile();
     const base = cache || { projects: [], updatedAt: null };
     return jsonRes(res, { ...base, scanning, scanProgress });
   }
 
   // API: Scan progress only (lightweight poll)
-  if (url === "/api/scan/progress") {
+  if (url === "/api/scan/progress" && isGet) {
     return jsonRes(res, { scanning, ...scanProgress });
   }
 
   // API: Project detail (live scan)
-  if (url.startsWith("/api/project/")) {
+  if (url.startsWith("/api/project/") && isGet) {
     const projectName = decodeURIComponent(url.replace("/api/project/", "").split("?")[0]);
     const projects = discoverProjects();
     const info = projects.find(p => p.name === projectName);
@@ -183,8 +256,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 
   // API: Update dependencies
   if (url === "/api/update" && req.method === "POST") {
-    const body = JSON.parse(await readBody(req));
-    const { project, packages, level = "minor", dryRun = false } = body;
+    const { project, packages, level = "minor", dryRun = false } = await readJsonBody(req);
+    if (typeof project !== "string") throw new HttpError(400, "`project` must be a string.");
+    if (packages !== undefined && typeof packages !== "string") throw new HttpError(400, "`packages` must be a string.");
+    if (typeof level !== "string" || !UPDATE_LEVELS.includes(level)) {
+      throw new HttpError(400, `\`level\` must be one of: ${UPDATE_LEVELS.join(", ")}.`);
+    }
+    if (typeof dryRun !== "boolean") throw new HttpError(400, "`dryRun` must be true or false.");
     const projects = discoverProjects();
     const info = projects.find(p => p.name === project);
     if (!info) return jsonRes(res, { error: "Project not found" }, 404);
@@ -211,8 +289,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 
   // API: Toggle auto-update
   if (url === "/api/autoupdate" && req.method === "POST") {
-    const body = JSON.parse(await readBody(req));
-    const { project, enabled } = body;
+    const { project, enabled } = await readJsonBody(req);
+    if (typeof project !== "string") throw new HttpError(400, "`project` must be a string.");
+    if (typeof enabled !== "boolean") throw new HttpError(400, "`enabled` must be true or false.");
     const config = loadConfig() as any;
     const list: string[] = config.autoUpdate || [];
     if (enabled && !list.includes(project)) list.push(project);
@@ -221,14 +300,48 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     return jsonRes(res, { autoUpdate: list });
   }
 
-  // Serve HTML
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  res.end(getHtml());
+  if (url.startsWith("/api/")) throw new HttpError(404, "Unknown API route or method.");
+  if (!isGet) throw new HttpError(405, "The page is served with GET only.");
+
+  // Serve HTML. It holds no secret: the token stays in the address the user opened.
+  const html = getHtml();
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy":
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  });
+  res.end(html);
 }
 
-const server = createServer(handleRequest);
-server.listen(PORT, "127.0.0.1", () => {
-  console.error("[depsonar] Dashboard v3 running on http://127.0.0.1:" + PORT);
+/** The HTTP server, not yet listening, and the token its API requires (new at every launch). */
+export function createDashboardServer(): { server: Server; token: string } {
+  const token = randomBytes(32).toString("hex");
+  const server = createServer((req, res) => {
+    handleRequest(req, res, token).catch((err: unknown) => {
+      if (res.headersSent) return;
+      if (err instanceof HttpError) return jsonRes(res, { error: err.message }, err.status);
+      console.error("[depsonar] Dashboard request failed:", err);
+      jsonRes(res, { error: err instanceof Error ? err.message : String(err) }, 500);
+    });
+  });
+  return { server, token };
+}
+
+/**
+ * Listens on the loopback address only. `schedule: false` leaves out the background scans
+ * and auto-updates (tests).
+ */
+export function startDashboard(port = PORT, schedule = true): { server: Server; token: string } {
+  const { server, token } = createDashboardServer();
+  server.listen(port, "127.0.0.1", () => {
+  const listeningPort = (server.address() as AddressInfo).port;
+  console.error(`[depsonar] Dashboard v3 running. Open this address (it carries this launch's access token):`);
+  console.error(`[depsonar]   http://127.0.0.1:${listeningPort}/#token=${token}`);
+  if (!schedule) return;
 
   // ─── Built-in Background Scheduler ─────────────────────────────────
   const SCAN_INTERVAL = 12 * 60 * 60 * 1000; // 12h
@@ -276,3 +389,18 @@ server.listen(PORT, "127.0.0.1", () => {
   // Periodic auto-update every 24h (only projects with auto-update toggle ON)
   setInterval(backgroundAutoUpdate, UPDATE_INTERVAL);
 });
+  return { server, token };
+}
+
+// Started directly (`depsonar-dashboard`), not imported by index.js or a test.
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(entry) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectRun()) startDashboard();
