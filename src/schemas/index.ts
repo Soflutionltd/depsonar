@@ -9,10 +9,17 @@ function strictInput<Shape extends z.ZodRawShape>(shape: Shape) {
 const ALL_PROJECTS_HINT =
   "Set to true to cover every project in the projects directory. Required when neither `project` nor `directory` is given.";
 
+// Agents often name the project `path`: accepted as the same thing, so the call is not
+// refused for a word.
+const PathAlias = {
+  path: z.string().optional().describe("Same as `project`."),
+};
+
 export const ProjectInputSchema = {
-  project: z.string().describe(
-    "Project name (e.g. 'my-app') or full absolute path."
+  project: z.string().optional().describe(
+    "Project name (e.g. 'my-app') or full absolute path. Required (or `path`)."
   ),
+  ...PathAlias,
 };
 
 export const CheckSchema = strictInput({ ...ProjectInputSchema });
@@ -77,24 +84,28 @@ export const ActionsSchema = strictInput({
   project: z.string().optional().describe("Scan a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 export const DockerSchema = strictInput({
   project: z.string().optional().describe("Scan a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 export const EnvCheckSchema = strictInput({
   project: z.string().optional().describe("Check a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 export const AuditSchema = strictInput({
   project: z.string().optional().describe("Audit a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 export const InfraSchema = strictInput({
@@ -108,6 +119,7 @@ export const CveSchema = strictInput({
   project: z.string().optional().describe("Check a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
   show_db: z.boolean().default(false).describe("Show the full CVE advisory database."),
 });
 
@@ -115,18 +127,21 @@ export const DeprecatedSchema = strictInput({
   project: z.string().optional().describe("Check a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 export const SecretsSchema = strictInput({
   project: z.string().optional().describe("Scan a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 export const LicensesSchema = strictInput({
   project: z.string().optional().describe("Check a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 // ─── v4 Schemas ────────────────────────────────────────────────────────
@@ -135,16 +150,19 @@ export const LiveCveSchema = strictInput({
   project: z.string().optional().describe("Scan a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 export const ChangelogSchema = strictInput({
-  project: z.string().describe("Project name or path to check changelogs for."),
+  project: z.string().optional().describe("Project name or path to check changelogs for. Required (or `path`)."),
+  ...PathAlias,
 });
 
 export const MigrateSchema = strictInput({
   project: z.string().optional().describe("Check a specific project. Without it, pass `directory` or `all: true`."),
   directory: z.string().optional().describe("Root directory to scan."),
   all: z.boolean().default(false).describe(ALL_PROJECTS_HINT),
+  ...PathAlias,
 });
 
 

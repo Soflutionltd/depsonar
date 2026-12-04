@@ -113,6 +113,8 @@ function assertScope(scope: { project?: string; directory?: string; all?: boolea
   );
 }
 
+const NO_PROJECT = "Pass `project` (or `path`): the project name or its absolute path.";
+
 function resolveProject(project: string): string {
   if (existsSync(project) && (existsSync(join(project, "package.json")) ||
       existsSync(join(project, "Cargo.toml")) ||
@@ -191,7 +193,9 @@ Examples:
       inputSchema: CheckSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project }) => {
+    async ({ path, project: named = path }) => {
+      if (!named) return error(NO_PROJECT);
+      const project = named;
       try {
         const projectPath = resolveProject(project);
         const info = getProjectInfo(projectPath);
@@ -245,7 +249,9 @@ Examples:
       inputSchema: UpdateSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ project, packages, level, dry_run }) => {
+    async ({ path, project: named = path, packages, level, dry_run }) => {
+      if (!named) return error(NO_PROJECT);
+      const project = named;
       try {
         const projectPath = resolveProject(project);
         const info = getProjectInfo(projectPath);
@@ -428,7 +434,9 @@ Examples:
       inputSchema: HealthSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project }) => {
+    async ({ path, project: named = path }) => {
+      if (!named) return error(NO_PROJECT);
+      const project = named;
       try {
         const projectPath = resolveProject(project);
         const info = getProjectInfo(projectPath);
@@ -454,7 +462,9 @@ Examples:
       inputSchema: InstallSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, clean }) => {
+    async ({ path, project: named = path, clean }) => {
+      if (!named) return error(NO_PROJECT);
+      const project = named;
       try {
         const projectPath = resolveProject(project);
         const info = getProjectInfo(projectPath);
@@ -584,7 +594,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: AuditSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         const baseDir = project ? resolveProject(project) : directory || getProjectsDir();
@@ -682,7 +692,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: DockerSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {
@@ -718,7 +728,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: ActionsSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {
@@ -755,7 +765,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: EnvCheckSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {
@@ -891,7 +901,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: CveSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all, show_db }) => {
+    async ({ path, project = path, directory, all, show_db }) => {
       try {
         const dbStats = getCveDatabaseStats();
 
@@ -937,7 +947,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: DeprecatedSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {
@@ -977,7 +987,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: SecretsSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {
@@ -1017,7 +1027,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: LicensesSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {
@@ -1057,7 +1067,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: LiveCveSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {
@@ -1102,7 +1112,9 @@ Examples:
       inputSchema: ChangelogSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ project }) => {
+    async ({ path, project: named = path }) => {
+      if (!named) return error(NO_PROJECT);
+      const project = named;
       try {
         const projectPath = resolveProject(project);
         const info = getProjectInfo(projectPath);
@@ -1134,7 +1146,7 @@ Scope (one is required): "project" for one project, "directory" for a folder, "a
       inputSchema: MigrateSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ project, directory, all }) => {
+    async ({ path, project = path, directory, all }) => {
       try {
         assertScope({ project, directory, all });
         if (project) {

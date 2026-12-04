@@ -71,8 +71,25 @@ test("an argument the tool does not declare is refused, never dropped", async (t
   for (const name of scopedTools) assert.ok(listed.includes(name), `${name} is registered`);
 
   for (const name of ["depsonar_audit", "depsonar_secrets", "depsonar_licenses", "depsonar_check"]) {
-    assert.match(await refusal(client, name, { path: app }), /Unrecognized key.*path/s, name);
+    assert.match(await refusal(client, name, { dir: app }), /Unrecognized key.*dir/s, name);
   }
+});
+
+test("path is read as project, never as a reason to scan everything", async (t) => {
+  const { home, app } = sandbox();
+  const client = await connect(home);
+  t.after(async () => {
+    await client.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  for (const name of ["depsonar_secrets", "depsonar_licenses", "depsonar_check"]) {
+    const byPath = await client.callTool({ name, arguments: { path: app } });
+    const byProject = await client.callTool({ name, arguments: { project: app } });
+    assert.notEqual(byPath.isError, true, name);
+    assert.equal(byPath.content[0].text, byProject.content[0].text, name);
+  }
+  assert.match(await refusal(client, "depsonar_check", {}), /Pass `project` \(or `path`\)/, "check without a project");
 });
 
 test("a call that names no project, no directory and not all scans nothing", async (t) => {
