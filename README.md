@@ -9,6 +9,7 @@
   <a href="https://www.npmjs.com/package/depsonar"><img src="https://img.shields.io/npm/v/depsonar?color=60a5fa&label=npm" alt="npm version"/></a>
   <img src="https://img.shields.io/node/v/depsonar?color=34d399" alt="Node.js version"/>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"/></a>
+  <a href="https://glama.ai/mcp/servers/Soflutionltd/depsonar"><img src="https://glama.ai/mcp/servers/Soflutionltd/depsonar/badges/score.svg" alt="Soflutionltd/depsonar MCP server on Glama"/></a>
 </p>
 
 <p align="center">
