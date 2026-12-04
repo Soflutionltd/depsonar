@@ -2,6 +2,10 @@
 
 What changed for users, newest first. Dates are those of the npm publication unless stated otherwise. This file was rebuilt from the git history and the npm registry; versions before 4.0.0 were not published on npm under the name `depsonar`.
 
+## Unreleased
+
+- **`path` is accepted as `project`.** Agents often name the project `path`: such a call was refused and the agent had to send it again. It now runs on that project. An argument the tool does not know is still refused, and a call that names nothing still scans nothing.
+
 ## 4.2.0 (2026-12-01)
 
 **Security: two vulnerabilities fixed, present in every version up to 4.1.0. Update.**
